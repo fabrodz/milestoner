@@ -106,6 +106,22 @@ export interface MilestonerConfig {
    *  one: it streams (D-040), but it streams for a stuck agent too. */
   liveness: string[];
   environment: EnvironmentConfig;
+  verify: VerifyConfig;
+}
+
+/**
+ * What the engine checks itself before it believes a `done`: the session's evidence lines are its
+ * word, these are not (D-041).
+ */
+export interface VerifyConfig {
+  /** Shell command run in the project root after a `done` claim; exit 0 confirms it. `{{milestoneId}}`
+   *  and `{{run}}` are substituted. Null runs nothing. */
+  command: string | null;
+  /** Per milestone id, replaces `command` for that milestone; null skips the command for it. */
+  milestones: Record<string, string | null>;
+  /** In a git repository, a `done` milestone must have the tag `<run>-<id>` its Exit section names. */
+  requireTag: boolean;
+  timeoutSeconds: number;
 }
 
 export interface EnvironmentConfig {

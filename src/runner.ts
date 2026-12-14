@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { benchAndRotate, createPool, currentAgent, hasFallbacks } from "./agents.js";
 import { collectLintInput, gatingFindings, lintTotals, renderFindings } from "./commands/lint.js";
 import { buildAgentArgs, resolveModel } from "./config.js";
-import { lintRun } from "./lint.js";
+import { criterionCount, lintRun } from "./lint.js";
 import { registryPath, type Layout } from "./paths.js";
 import { newestSignal, clearPulse, writePulse } from "./pulse.js";
 import { deregisterRun, registerRun } from "./registry.js";
@@ -14,7 +14,8 @@ import { projectScope, startRunPanel, type PanelHandle } from "./server/panel.js
 import { readSteering, type Steering } from "./steering.js";
 import { findMilestone, loadState, nextMilestone, updateState } from "./state.js";
 import type { AttemptRecord, KillMarker, Milestone, MilestonerConfig, RunState } from "./types.js";
-import { ensureDir, readJsonIfExists, removeIfExists } from "./util/fs.js";
+import { confirmDone } from "./verify.js";
+import { ensureDir, readJsonIfExists, readTextIfExists, removeIfExists } from "./util/fs.js";
 import { color, fail, humanDuration, info, ok, step, warn } from "./util/log.js";
 import { iso, sleep } from "./util/time.js";
 
@@ -90,7 +91,7 @@ export function buildKickoff(
     `{"milestone":"${milestone.id}","status":"done"|"blocked",` +
     `"evidence":["one line per acceptance criterion, how it was verified"],` +
     `"diagnosis":{"symptom":"","tried":[""],"userAction":""},"notes":""}`;
-  const kickoff = [
+  const lines = [
     `You are executing exactly one milestone of the autonomous run "${config.run}".`,
     `Working directory: ${config.projectRoot}.`,
     `First read ${rel(layout.protocol)} and follow it exactly.`,
@@ -98,7 +99,15 @@ export function buildKickoff(
     `When you are finished, write your verdict to ${rel(layout.result)} as JSON: ${contract}.`,
     `"done" requires written evidence for every acceptance criterion; "blocked" requires a diagnosis.`,
     `Do not edit state.json, the engine owns it. Do not start any other milestone.`,
-  ].join(" ");
+  ];
+
+  // Inlined for the reason steering is: a retry that never learns why the last claim was refused
+  // repeats it. Infrastructure records are skipped, they say nothing about the work.
+  const graded = milestone.history.filter((h) => h.outcome !== "infra-failure").at(-1);
+  if (graded?.outcome === "incomplete" && graded.detail) {
+    lines.push(`Attempt ${graded.attempt} of this milestone was graded incomplete: ${graded.detail}. Resolve that before you write the result again.`);
+  }
+  const kickoff = lines.join(" ");
 
   if (!steering) return kickoff;
 
@@ -287,6 +296,8 @@ export async function run(options: RunOptions): Promise<RunExit> {
       const transcript = join(layout.logs, `${next.id}-${fileStamp()}.log`);
       transcriptPath = relative(config.projectRoot, transcript);
       const promptFile = join(layout.prompts, next.prompt);
+      // Counted from the prompt the session is launched against, not from whatever it says at the end.
+      const criteria = criterionCount(readTextIfExists(promptFile));
       const steering = readSteering(layout.steering);
       const active = currentAgent(pool);
 
@@ -436,7 +447,25 @@ export async function run(options: RunOptions): Promise<RunExit> {
       }
       infraRetries = 0;
 
-      const verdict = gradeResult(rawResult, next.id);
+      let verdict = gradeResult(rawResult, next.id, criteria);
+
+      if (verdict.outcome === "done") {
+        // The session is gone and its pid may be recycled: nothing a `kill` could reach now is it.
+        agentPid = null;
+        pulse(next, attempt, sessionStartedAt, "verifying");
+        const check = await confirmDone(config, next.id, transcript.replace(/\.log$/, ".verify.log"), signal);
+        if (signal.aborted) {
+          warn("killed while verifying - leaving the milestone in_progress");
+          logEvent(layout, next.id, "interrupted", "killed while verifying a done claim");
+          return "stopped";
+        }
+        if (check.confirmed) {
+          if (check.checks.length > 0) logEvent(layout, next.id, "verified", check.checks.join(", "));
+        } else {
+          logEvent(layout, next.id, "verify-failed", check.reason);
+          verdict = { ...verdict, outcome: "incomplete", warnings: [...verdict.warnings, check.reason] };
+        }
+      }
       for (const w of verdict.warnings) warn(`  ${w}`);
       if (rawResult) archiveResult(layout.result, layout.results, next.id, attempt);
 

@@ -28,6 +28,8 @@ export interface LintInput {
   promptFiles: string[];
   /** Milestone ids the config's `models` map names. */
   modelKeys: string[];
+  /** Milestone ids the config's `verify.milestones` map names. */
+  verifyKeys: string[];
   /** protocol.md text, or null when it is not on disk. */
   protocol: string | null;
   /** Number of configured liveness paths. */
@@ -91,6 +93,13 @@ function bulletsOf(body: BodyLine[]): BodyLine[] {
   }
   if (current) out.push(current);
   return out;
+}
+
+/** Criterion bullets in a prompt's ## Acceptance criteria section: what a `done` owes one evidence line each. */
+export function criterionCount(text: string | null): number {
+  if (text === null) return 0;
+  const criteria = findSection(text.split(/\r?\n/), "Acceptance criteria");
+  return criteria ? bulletsOf(criteria.body).length : 0;
 }
 
 function namesAnArtifact(bullet: string): boolean {
@@ -169,6 +178,11 @@ export function lintRun(input: LintInput): LintFinding[] {
   for (const key of input.modelKeys) {
     if (!ids.has(key)) {
       warn("orphan-model", `models."${key}" names no milestone, so that model is never used`, CONFIG_FILE);
+    }
+  }
+  for (const key of input.verifyKeys) {
+    if (!ids.has(key)) {
+      warn("orphan-verify", `verify.milestones."${key}" names no milestone, so that command never runs`, CONFIG_FILE);
     }
   }
 

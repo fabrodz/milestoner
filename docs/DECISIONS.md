@@ -83,6 +83,9 @@ never from its exit code.
 without a diagnosis (symptom + userAction) still blocks, because retrying a real block only burns
 attempts, but the missing diagnosis is logged as a warning against that attempt.
 
+Tightened by [D-041](#d-041---the-engine-checks-a-done-itself-before-it-believes-it-2026-12-13): a
+non-empty `evidence` array was the session's word that it had evidence, and nothing more.
+
 ## D-008 - Infra failures never consume an attempt (2026-08-18)
 
 Ported from the reference and widened. A session is infrastructure, not work, when it wrote no
@@ -1048,3 +1051,59 @@ whatever that machine has installed; narrowing the `429` pattern, which would mi
 it exists for while leaving every other pattern exposed to the same inventory; and leaving the
 default at `text` and having the panel say the transcript arrives at the end, which is an accurate
 label on a button worth nothing.
+
+## D-041 - The engine checks a done itself before it believes it (2026-12-13)
+
+D-007 made evidence a gate, and the README described that gate as "the marker moves only when the
+session's claim and the evidence it left behind agree". The code did less: `gradeResult` downgraded
+a `done` whose `evidence` array was empty, and accepted any other. `["it works"]` closed a milestone
+with four acceptance criteria. Every check that gave the evidence meaning lived in the protocol, as
+instructions to the same session whose claim was being graded. The twenty-two first-attempt closes in
+NEXT.md measured how readily a session wrote `done`; nothing in the engine could have told them from
+twenty-two correct milestones.
+
+Three checks now run between the claim and the state change, cheapest first, and a failure in any of
+them grades the attempt `incomplete`, consumes it, and stops the checks after it:
+
+1. **One evidence line per criterion.** The runner counts the criterion bullets in the
+   `## Acceptance criteria` section of the prompt the session was launched against, with the same
+   parser `lint` uses, and a `done` with fewer lines is a retry. A count of zero (no section, which
+   only `--no-lint` lets through) falls back to the non-empty rule. Fewer lines is the only thing
+   counted: the engine cannot tell that line three is about criterion three, and pretending to would
+   be a regex that fails a correct session on its wording.
+2. **The tag exists.** `lint` already refuses a prompt whose `## Exit` does not name
+   `<run>-<milestoneId>`, and the protocol template tags every green milestone, so every run that
+   passes lint has promised the tag. `git rev-parse --verify refs/tags/<tag>` checks the promise.
+   On by default (`verify.requireTag`), and skipped outright when the project is not inside a git
+   work tree or git is not installed: a project with no repository never had a tag to promise, and
+   failing every `done` there would burn the run's attempts on a check it could not pass.
+3. **The project's own command passes.** `verify.command` is a shell command line, run in the
+   project root with `{{milestoneId}}` and `{{run}}` substituted, and exit 0 confirms the claim.
+   `verify.milestones` replaces it per milestone id, `null` skipping it for that one. Its output goes
+   to `<transcript>.verify.log` beside the session's transcript, a `verify.timeoutSeconds` (default
+   1800) ends it and its whole process tree the way a session is ended (D-026), and a hard stop while
+   it runs leaves the milestone `in_progress` exactly as a hard stop during the session does. Off by
+   default, because the only command worth running is one the user named; the planner skill asks.
+
+**Why a refused claim consumes the attempt.** Infrastructure is refunded because it says nothing
+about the work (D-008). A refuted `done` says exactly one thing about the work, that it is not done,
+which is what an attempt is charged for.
+
+**Why the retry is told.** The next kickoff carries one line naming the last graded attempt's
+`detail` when it was `incomplete` - the count, the tag or the command, with the log path. It is
+inlined for the reason steering is (D-014): a session that never learns why its claim was refused
+repeats it. Infrastructure records are skipped when finding that attempt; they say nothing about the
+work either.
+
+**Why the session's pid is cleared first.** The pulse's `agentPid` names a process that has exited by
+the time the checks run, and pids are recycled. `milestoner kill` acts on that pid, so it is set to
+`null` and the pulse's last event to `verifying` before the command starts. The supervisor skill
+learned the event: there is no session to kill, and the command ends itself.
+
+Rejected: matching evidence lines to criteria by their `AC<n>` prefix, which the protocol suggests
+but nothing requires, and which would make the gate a spelling test. Checking that the paths an
+evidence line names exist, which needs the engine to parse free prose for paths and gives a session
+that knows the rule a file to touch. Running the project's tests by default, `npm test` or a guess
+at one: a wrong guess fails every milestone of a run that was working, and the right command is a
+question only the user can answer. Making the checks the supervisor's job: it wakes every ten
+minutes, runs on a different budget, and is not there for a run started without it.

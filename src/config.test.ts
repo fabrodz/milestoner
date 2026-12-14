@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildAgentArgs, defaultConfig, loadConfig, renderTemplate, resolveModel } from "./config.js";
+import { buildAgentArgs, defaultConfig, loadConfig, mergeConfig, renderTemplate, resolveModel, resolveVerifyCommand } from "./config.js";
 
 test("placeholders are substituted, unknown ones stay visible", () => {
   assert.equal(renderTemplate("run {{id}} in {{root}}", { id: "M01", root: "/p" }), "run M01 in /p");
@@ -81,4 +81,47 @@ test("a config without the required fields is rejected", () => {
   const file = join(mkdtempSync(join(tmpdir(), "milestoner-")), "config.json");
   writeFileSync(file, JSON.stringify({ run: "no-agent" }));
   assert.throws(() => loadConfig(file, "/p"), /missing required field "agent"/);
+});
+
+test("verify defaults: no command, the tag required, a half-hour timeout", () => {
+  const config = mergeConfig({ run: "v", agent: { command: "claude" }, infra: {} } as never, "config.json", "/p");
+  assert.deepEqual(config.verify, { command: null, milestones: {}, requireTag: true, timeoutSeconds: 1800 });
+});
+
+test("a partial verify block keeps the defaults it does not mention", () => {
+  const config = mergeConfig(
+    { run: "v", agent: { command: "claude" }, infra: {}, verify: { command: "npm test" } } as never,
+    "config.json",
+    "/p",
+  );
+  assert.equal(config.verify.command, "npm test");
+  assert.equal(config.verify.requireTag, true);
+  assert.equal(config.verify.timeoutSeconds, 1800);
+});
+
+test("resolveVerifyCommand: the milestone's own entry wins, null skips, placeholders are filled", () => {
+  const config = defaultConfig("checkout", "/p");
+  config.verify.command = "npm test -- --run {{run}}";
+  config.verify.milestones = { M02: "npm run e2e -- {{milestoneId}}", M03: null };
+
+  assert.equal(resolveVerifyCommand(config, "M01"), "npm test -- --run checkout");
+  assert.equal(resolveVerifyCommand(config, "M02"), "npm run e2e -- M02");
+  assert.equal(resolveVerifyCommand(config, "M03"), null);
+
+  config.verify.command = null;
+  assert.equal(resolveVerifyCommand(config, "M01"), null);
+});
+
+test("a verify block that could not run is refused at load, not at the first done", () => {
+  const base = { run: "v", agent: { command: "claude" }, infra: {} };
+  const refuse = (verify: unknown, pattern: RegExp) =>
+    assert.throws(() => mergeConfig({ ...base, verify } as never, "config.json", "/p"), pattern);
+
+  refuse("npm test", /"verify" must be an object/);
+  refuse({ command: 42 }, /"verify.command" must be a command line or null/);
+  refuse({ command: "  " }, /"verify.command" must be a command line or null/);
+  refuse({ milestones: ["npm test"] }, /"verify.milestones" must be an object/);
+  refuse({ milestones: { M01: 3 } }, /"verify.milestones.M01" must be a command line or null/);
+  refuse({ requireTag: "yes" }, /"verify.requireTag" must be true or false/);
+  refuse({ timeoutSeconds: 0 }, /"verify.timeoutSeconds" must be a positive number/);
 });

@@ -67,8 +67,10 @@ diagnosis.
 \`\`\`
 
    \`done\` requires one evidence line per acceptance criterion, each pointing at something written
-   down (a test count, a log file, a screenshot path, a commit). A \`done\` with no evidence is
-   graded as incomplete and retried.
+   down (a test count, a log file, a screenshot path, a commit). The engine checks the claim before
+   it believes it: fewer evidence lines than the prompt has criteria, a missing tag
+   \`{{run}}-<milestoneId>\`, or a failing project verify command each grade it incomplete, and the
+   next attempt is told which.
 
    **Do not edit \`state.json\`.** The engine owns it and merges your result into it.
 

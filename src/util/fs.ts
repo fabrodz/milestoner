@@ -19,6 +19,14 @@ export function readJsonIfExists<T>(file: string): T | null {
   }
 }
 
+export function readTextIfExists(file: string): string | null {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
 /** Write via a sibling temp file + rename: a killed runner never leaves a half-written state.json. */
 export function writeJsonAtomic(file: string, value: unknown): void {
   writeTextAtomic(file, JSON.stringify(value, null, 2) + "\n");

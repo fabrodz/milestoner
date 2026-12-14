@@ -423,6 +423,10 @@ evidence, and add that file to `liveness` in `config.json`:
   the execution log and read the file back to confirm.
 ```
 
+The protocol is what the session is told to do. To have the engine check it rather than take the
+session's word, put the same command in `verify.command` in `config.json` (see
+[How the engine grades a session](#how-the-engine-grades-a-session)).
+
 **Descope authority.** The one rule that prevents both stalling and cheating: the session may
 simplify cosmetic details, and must log them, but may not descope a core acceptance criterion.
 
@@ -584,7 +588,7 @@ missing, scaffold placeholders were never filled in, the `## Objective` or `## A
 section is missing or empty, a criterion carries no `(evidence: ...)` note naming an artifact, or
 the `## Exit` section does not name the milestone's `<run>-<id>` tag. **Warnings** mean the run
 around the milestones is degraded without any one of them being ungradable: a prompt file no
-milestone in `state.json` references, a `models` key naming no milestone, a protocol header naming
+milestone in `state.json` references, a `models` or `verify.milestones` key naming no milestone, a protocol header naming
 another run (or none), an empty `liveness` list.
 
 The listing groups findings per milestone, run-level ones first, one line per finding with its
@@ -1374,7 +1378,8 @@ touches project code. Fails with an explanation when no adapter is configured. S
     "usageLimitPatterns": ["session limit", "usage limit", "rate limit", "429"]
   },
   "liveness": [],
-  "environment": { "attendCommand": null, "attendSeconds": 120 }
+  "environment": { "attendCommand": null, "attendSeconds": 120 },
+  "verify": { "command": null, "milestones": {}, "requireTag": true, "timeoutSeconds": 1800 }
 }
 ```
 
@@ -1399,6 +1404,10 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `liveness` | `[]` | Paths, relative to the project root, whose mtime proves work is happening. Directories are scanned recursively. |
 | `environment.attendCommand` | `null` | Shell command line run by `milestoner attend`, with a `{{seconds}}` placeholder. `null` disables the intervention. |
 | `environment.attendSeconds` | `120` | Default duration passed to that command. |
+| `verify.command` | `null` | Shell command line the engine runs in the project root after every `done` claim, with `{{milestoneId}}` and `{{run}}` substituted. Non-zero exit refuses the claim. `null` runs nothing. |
+| `verify.milestones` | `{}` | Per milestone id, replaces `verify.command`: `{"M04": "npm run e2e", "M05": null}`. `null` skips the command for that milestone. A key naming no milestone is a `lint` warning. |
+| `verify.requireTag` | `true` | In a git repository, a `done` milestone must have the tag `<run>-<milestoneId>`. Skipped when the project is not in a git work tree. |
+| `verify.timeoutSeconds` | `1800` | How long `verify.command` may run before it and everything it started are killed and the claim refused. |
 
 **Placeholders** available in `agent.args`: `{{kickoff}}`, `{{promptFile}}`, `{{milestoneId}}`,
 `{{projectRoot}}`, `{{milestonerDir}}`, `{{model}}`. An unknown placeholder is left untouched so you can
@@ -1650,8 +1659,11 @@ What the engine does with it:
 
 | What the session wrote | Verdict | Attempt consumed | Resulting status |
 | --- | --- | --- | --- |
-| `done` with at least one evidence line | done | no | `done` |
+| `done`, one evidence line per criterion, tag present, `verify.command` passing | done | no | `done` |
 | `done` with empty or missing `evidence` | incomplete, warning printed | yes | `pending` (retry), or `blocked` if out of attempts |
+| `done` with fewer evidence lines than the prompt has criteria | incomplete, warning printed | yes | `pending` (retry), or `blocked` if out of attempts |
+| `done`, but the tag `<run>-<milestoneId>` does not exist | incomplete, warning printed | yes | `pending` (retry), or `blocked` if out of attempts |
+| `done`, but `verify.command` exits non-zero or times out | incomplete, warning printed | yes | `pending` (retry), or `blocked` if out of attempts |
 | `blocked` with `symptom` and `userAction` | blocked | yes | `blocked` |
 | `blocked` without a usable diagnosis | blocked, warning printed | yes | `blocked` |
 | `incomplete` | incomplete | yes | `pending` (retry) |
@@ -1661,6 +1673,25 @@ What the engine does with it:
 | No `result.json`, session died fast | infrastructure failure | **no** | `pending`, after a wait |
 | No `result.json`, next-to-empty transcript, any duration | infrastructure failure (`crash`) | **no** | `pending`, after a wait |
 | Session killed by `milestoner kill` | incomplete | yes, always | `pending` (retry) |
+
+The three checks on a `done` run in that order, cheapest first, and the first one that fails ends
+them: a claim one evidence line short never waits out a test suite.
+
+- **The count** is of the criterion bullets in the `## Acceptance criteria` section of the prompt the
+  session was launched with, by the same parser `lint` uses. Only "fewer" is checked; the engine does
+  not try to match line three to criterion three. A prompt with no such section (possible only under
+  `--no-lint`) falls back to "at least one line".
+- **The tag** is the one `lint` already requires every `## Exit` section to name. Outside a git work
+  tree, or with no `git` on PATH, the check is skipped rather than failed. `"requireTag": false`
+  turns it off for a project that does not tag.
+- **The command** is yours. While it runs the pulse's last event reads `verifying` and no agent pid
+  is recorded, so `milestoner kill` has nothing to hit; it ends at `verify.timeoutSeconds`. Its
+  output is in `.milestoner/logs/<transcript name>.verify.log`, and the run log gets a `verified` or
+  `verify-failed` line either way. A command that passes on an unfinished milestone checks nothing,
+  so pick one that a missing piece of work would fail: the suite, the build, a targeted test.
+
+A refused claim consumes the attempt, and the next session's kickoff carries one line saying which
+check refused the last one and where its log is.
 
 Notes:
 

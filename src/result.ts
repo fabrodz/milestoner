@@ -29,9 +29,10 @@ function asDiagnosis(value: unknown): Diagnosis | null {
 
 /**
  * Grade what the session claimed. A milestone is done when its acceptance criteria have
- * written evidence, not when the session says so, so "done" with no evidence is a retry.
+ * written evidence, not when the session says so: "done" with fewer evidence lines than the
+ * prompt has criteria is a retry. `criteria` 0 means the count is unknown, so any line will do.
  */
-export function gradeResult(raw: MilestoneResult | null, milestoneId: string): Verdict {
+export function gradeResult(raw: MilestoneResult | null, milestoneId: string, criteria = 0): Verdict {
   const warnings: string[] = [];
   if (!raw) {
     return { outcome: "incomplete", evidence: [], diagnosis: null, notes: "", warnings: ["no result.json written"] };
@@ -48,6 +49,11 @@ export function gradeResult(raw: MilestoneResult | null, milestoneId: string): V
   if (raw.status === "done") {
     if (evidence.length === 0) {
       warnings.push('claimed "done" with no evidence - downgraded to incomplete');
+      return { outcome: "incomplete", evidence, diagnosis, notes, warnings };
+    }
+    if (evidence.length < criteria) {
+      const lines = `${evidence.length} evidence line${evidence.length === 1 ? "" : "s"}`;
+      warnings.push(`claimed "done" with ${lines} for ${criteria} acceptance criteria - downgraded to incomplete`);
       return { outcome: "incomplete", evidence, diagnosis, notes, warnings };
     }
     return { outcome: "done", evidence, diagnosis: null, notes, warnings };

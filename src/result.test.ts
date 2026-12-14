@@ -53,3 +53,30 @@ test("an unknown status is incomplete", () => {
   assert.equal(v.outcome, "incomplete");
   assert.match(v.warnings[0] ?? "", /unknown status/);
 });
+
+test("done with fewer evidence lines than the prompt has criteria is downgraded", () => {
+  const v = gradeResult({ milestone: "M01", status: "done", evidence: ["AC1: 42 tests green"] }, "M01", 3);
+  assert.equal(v.outcome, "incomplete");
+  assert.match(v.warnings[0] ?? "", /1 evidence line for 3 acceptance criteria/);
+  assert.deepEqual(v.evidence, ["AC1: 42 tests green"], "the partial evidence is kept for the record");
+});
+
+test("done with one line per criterion is done", () => {
+  const v = gradeResult({ milestone: "M01", status: "done", evidence: ["AC1: a", "AC2: b"] }, "M01", 2);
+  assert.equal(v.outcome, "done");
+  assert.deepEqual(v.warnings, []);
+});
+
+test("an unknown criterion count falls back to the non-empty rule", () => {
+  assert.equal(gradeResult({ milestone: "M01", status: "done", evidence: ["AC1: a"] }, "M01", 0).outcome, "done");
+  assert.equal(gradeResult({ milestone: "M01", status: "done", evidence: ["AC1: a"] }, "M01").outcome, "done");
+});
+
+test("the criterion count never turns a block into a retry", () => {
+  const v = gradeResult(
+    { milestone: "M01", status: "blocked", evidence: [], diagnosis: { symptom: "s", tried: [], userAction: "u" } },
+    "M01",
+    3,
+  );
+  assert.equal(v.outcome, "blocked");
+});
