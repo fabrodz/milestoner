@@ -2,6 +2,7 @@ import { closeSync, linkSync, openSync, readFileSync, rmSync, statSync, writeFil
 import { join } from "node:path";
 import { isProcessAlive } from "./pulse.js";
 import { ensureDir } from "./util/fs.js";
+import { pause } from "./util/time.js";
 
 export const LOCK_FILE = "state.lock";
 
@@ -18,11 +19,6 @@ interface LockHolder {
 
 let seq = 0;
 let linkUnsupported = false;
-
-/** A synchronous sleep, so holding the lock does not force every caller to become async. */
-function pause(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
 
 /**
  * A lock is only held across a read-modify-write of state.json, which is microseconds of work, so

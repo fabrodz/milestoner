@@ -2,6 +2,11 @@ export function iso(d: Date = new Date()): string {
   return d.toISOString();
 }
 
+/** A synchronous sleep, so the file primitives that need one do not force every caller to become async. */
+export function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 export function sleep(seconds: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(done, seconds * 1000);

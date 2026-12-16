@@ -41,6 +41,12 @@ The evidence gate checks the claim instead of only its shape. See D-041.
 - The example adapters no longer default to Unity. `attend.sh` and `attend.ps1` exit `2` when no
   application is named. Copies already in a project keep working as they are.
 
+### Fixed
+
+- On Windows, a state, pulse or config write could fail with `EPERM` when another process, such as the
+  panel or `milestoner status`, was reading the file at that instant. Nothing caught it, so it could
+  end the runner mid-run. The rename is now retried for up to a second. Present since v0.1.
+
 ## [0.10.0] - 2026-08-29
 
 The transcript of a running session is readable while it runs - in the panel, and by the supervisor
