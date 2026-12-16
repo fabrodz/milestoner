@@ -105,6 +105,9 @@ export interface MilestonerConfig {
   /** Paths (relative to projectRoot) whose mtime proves the run is alive. The transcript is never
    *  one: it streams (D-040), but it streams for a stuck agent too. */
   liveness: string[];
+  /** Folder names the scan of a watched directory never enters, at any depth. Replaces the default
+   *  list rather than adding to it, so a project with real source in `bin` can drop that name. */
+  livenessIgnore: string[];
   environment: EnvironmentConfig;
 }
 

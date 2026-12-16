@@ -11,14 +11,15 @@ thing that fires it. A headless project leaves it `null` and the rule cannot fir
 | Script | Platform | What it does |
 | --- | --- | --- |
 | `attend.sh` | macOS, Linux | Keeps a named application focused for the requested seconds. On macOS it also dismisses a modal button, where Accessibility permission has been granted. |
-| `attend.ps1` | Windows | A focus keeper plus Win32 modal dismissal for any process with a main window. Born as the Unity adapter the overnight runs this engine came from actually used, hence its defaults. |
+| `attend.ps1` | Windows | A focus keeper plus Win32 modal dismissal for any process with a main window. |
 
-Copy one into your project, point `attendCommand` at it, and edit it until it matches your
-environment:
+Copy one into your project, point `attendCommand` at it with the name of your application, and edit
+it until it matches your environment. Neither script guesses the application: without a name it exits
+`2` and does nothing.
 
 ```json
 "environment": {
-  "attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}} Unity",
+  "attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}} YourApp",
   "attendSeconds": 120
 }
 ```

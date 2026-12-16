@@ -1,16 +1,18 @@
 # The Windows counterpart to attend.sh: keep a host-bound application usable while an unattended
-# session works, for a bounded time, then exit. Born as the Unity adapter the original overnight
-# runs used, hence the defaults; point -ProcessName at any process with a main window.
+# session works, for a bounded time, then exit. -ProcessName is any process with a main window.
 #
-#   attend.ps1 -Seconds <seconds> [-ProcessName Unity] [-ClickButton "Don't Save"]
+#   attend.ps1 -ProcessName <name> [-Seconds <seconds>] [-ClickButton "Don't Save"]
 #
 # Wire it up with:
-#   "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}}"
+#   "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}} -ProcessName YourApp"
 param(
     [int]$Seconds = 90,
-    [string]$ProcessName = "Unity",
+    [string]$ProcessName = "",
     [string]$ClickButton = "Don't Save"
 )
+
+# Not [Parameter(Mandatory)]: that prompts for the value, and nobody is there to answer.
+if (-not $ProcessName) { Write-Output "NO_APP_NAME: pass -ProcessName <name>"; exit 2 }
 
 Add-Type @"
 using System;

@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildAgentArgs, defaultConfig, loadConfig, renderTemplate, resolveModel } from "./config.js";
+import { buildAgentArgs, defaultConfig, loadConfig, mergeConfig, renderTemplate, resolveModel } from "./config.js";
+import type { MilestonerConfig } from "./types.js";
 
 test("placeholders are substituted, unknown ones stay visible", () => {
   assert.equal(renderTemplate("run {{id}} in {{root}}", { id: "M01", root: "/p" }), "run M01 in /p");
@@ -75,6 +76,18 @@ test("buildAgentArgs takes an explicit model over the agent's own", () => {
   assert.deepEqual(buildAgentArgs(config.agent, vars, "opus").slice(-2), ["--model", "opus"]);
   assert.deepEqual(buildAgentArgs(config.agent, vars).slice(-2), ["--model", "sonnet"]);
   assert.deepEqual(buildAgentArgs(config.agent, { ...vars, model: "" }, null), ["-p", "do M02", "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"]);
+});
+
+test("livenessIgnore replaces the default list, and refuses anything that is not a folder name", () => {
+  const raw = { run: "r", agent: defaultConfig("r", "/p").agent, infra: defaultConfig("r", "/p").infra };
+  const merged = (livenessIgnore?: unknown) => mergeConfig({ ...raw, livenessIgnore } as Partial<MilestonerConfig>, "config.json", "/p").livenessIgnore;
+
+  assert.deepEqual(merged(), defaultConfig("r", "/p").livenessIgnore);
+  assert.deepEqual(merged(["Library", "Temp"]), ["Library", "Temp"]);
+  assert.deepEqual(merged([]), []);
+  for (const bad of ["Library", [1], [""], ["packages/api/bin"], ["Library\\"]]) {
+    assert.throws(() => merged(bad), /"livenessIgnore" must be a list of folder names/, JSON.stringify(bad));
+  }
 });
 
 test("a config without the required fields is rejected", () => {

@@ -30,6 +30,7 @@ export function defaultConfig(run: string, projectRoot: string): MilestonerConfi
       infraFailurePatterns: ["stream disconnected", "connection refused", "econnrefused", "authentication failed", "not logged in"],
     },
     liveness: [],
+    livenessIgnore: ["node_modules", "dist", "obj", "bin"],
     environment: { attendCommand: null, attendSeconds: 120 },
   };
 }
@@ -53,6 +54,10 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     if (raw[key] === undefined) throw new Error(`${configPath}: missing required field "${key}"`);
   }
   const base = defaultConfig(String(raw.run), projectRoot);
+  const livenessIgnore: unknown = raw.livenessIgnore ?? base.livenessIgnore;
+  if (!isFolderNameList(livenessIgnore)) {
+    throw new Error(`${configPath}: "livenessIgnore" must be a list of folder names, not paths`);
+  }
   return {
     ...base,
     ...raw,
@@ -63,8 +68,13 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     models: { ...base.models, ...raw.models },
     infra: { ...base.infra, ...raw.infra },
     liveness: raw.liveness ?? base.liveness,
+    livenessIgnore,
     environment: { ...base.environment, ...raw.environment },
   };
+}
+
+function isFolderNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((name) => typeof name === "string" && /^[^\\/]+$/.test(name));
 }
 
 /** Substitute {{placeholders}}; an unknown placeholder is left as-is so it is visible in the log. */

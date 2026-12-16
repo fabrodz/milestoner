@@ -3,6 +3,25 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- `livenessIgnore` in `config.json`: the folder names the liveness scan skips inside a watched
+  directory. It was a fixed list in the engine, so a project with real source in a folder called
+  `bin` or `Library` had its edits there ignored with nothing to say so. Setting it replaces the
+  default, `["node_modules", "dist", "obj", "bin"]`. The config loader refuses anything but plain
+  folder names.
+
+### Changed
+
+- `Library` and `Temp` are no longer skipped by default. Both were there for Unity, whose editor
+  writes to them on its own. A Unity project that watches a directory containing them needs
+  `"livenessIgnore": ["node_modules", "dist", "obj", "bin", "Library", "Temp"]`, or the editor will
+  make a stuck session look alive. One that watches `Assets/Scripts` is unaffected.
+- The example adapters no longer default to Unity. `attend.sh` and `attend.ps1` exit `2` when no
+  application is named. Copies already in a project keep working as they are.
+
 ## [0.10.0] - 2026-08-29
 
 The transcript of a running session is readable while it runs - in the panel, and by the supervisor

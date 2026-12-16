@@ -2,10 +2,10 @@
 # The POSIX counterpart to attend.ps1: keep a host-bound application usable while an
 # unattended session works, for a bounded time, then exit.
 #
-#   attend.sh <seconds> [application-name]
+#   attend.sh <seconds> <application-name>
 #
 # Wire it up with:
-#   "attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}}"
+#   "attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}} YourApp"
 #
 # The adapter contract milestoner relies on, whatever the language:
 #   - it takes the number of seconds to spend and returns within roughly that time;
@@ -18,12 +18,16 @@
 set -uo pipefail
 
 SECONDS_TO_ATTEND="${1:-90}"
-APP="${2:-Unity}"
+APP="${2:-}"
 INTERVAL=2
 
 case "$SECONDS_TO_ATTEND" in
-  ''|*[!0-9]*) echo "usage: attend.sh <seconds> [application-name]" >&2; exit 2 ;;
+  ''|*[!0-9]*) echo "usage: attend.sh <seconds> <application-name>" >&2; exit 2 ;;
 esac
+if [ -z "$APP" ]; then
+  echo "NO_APP_NAME: usage: attend.sh <seconds> <application-name>" >&2
+  exit 2
+fi
 
 focus_macos() {
   osascript -e "tell application \"$APP\" to activate" >/dev/null 2>&1

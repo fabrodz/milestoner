@@ -1374,6 +1374,7 @@ touches project code. Fails with an explanation when no adapter is configured. S
     "usageLimitPatterns": ["session limit", "usage limit", "rate limit", "429"]
   },
   "liveness": [],
+  "livenessIgnore": ["node_modules", "dist", "obj", "bin"],
   "environment": { "attendCommand": null, "attendSeconds": 120 }
 }
 ```
@@ -1397,6 +1398,7 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `infra.genericWaitSeconds` | `60` | Wait after an `instant-death` or a `crash`. |
 | `infra.usageLimitPatterns` | see above | Case-insensitive substrings searched in the last 4 KB of the transcript. Add your provider's wording here. |
 | `liveness` | `[]` | Paths, relative to the project root, whose mtime proves work is happening. Directories are scanned recursively. |
+| `livenessIgnore` | `["node_modules", "dist", "obj", "bin"]` | Folder names the scan never enters inside a watched directory, at any depth. Replaces the default list. |
 | `environment.attendCommand` | `null` | Shell command line run by `milestoner attend`, with a `{{seconds}}` placeholder. `null` disables the intervention. |
 | `environment.attendSeconds` | `120` | Default duration passed to that command. |
 
@@ -1437,8 +1439,13 @@ session on. Three rules:
 | Data / notebooks | `["pipelines", "artifacts/last-run.json"]` |
 
 Never list the transcript or a log the runner itself writes: it would look alive even when nothing is
-happening. The recursive scan skips `node_modules`, `.git`, `.milestoner`, `dist`, `Library`, `Temp`,
-`obj`, `bin` and dot-entries, and goes six levels deep.
+happening.
+
+The recursive scan goes six levels deep. It always skips dot-entries, and it skips every folder named
+in `livenessIgnore`. Setting that key replaces the default list, so repeat the names you still want
+skipped. A project with real source under `bin/` drops that name. A Unity project that watches its
+root adds `Library` and `Temp`, which the editor writes to whether or not the session is working. The
+list applies to what the scan finds inside a watched path, never to the watched path itself.
 
 ## Running a different agent
 
@@ -1833,7 +1840,7 @@ it does:
 
 ```json
 "environment": {
-  "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}}",
+  "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}} -ProcessName YourApp",
   "attendSeconds": 120
 }
 ```
@@ -1850,11 +1857,13 @@ Two samples ship in [../examples/adapters/](../examples/adapters/), to read rath
 | Script | Platform | What it does |
 | --- | --- | --- |
 | `attend.sh` | macOS, Linux | Keeps a named application focused for the requested seconds; on macOS it also dismisses a modal button when Accessibility permission has been granted. |
-| `attend.ps1` | Windows | A focus keeper plus Win32 modal dismissal for any process with a main window; born as the Unity adapter the original overnight runs used, hence its defaults. |
+| `attend.ps1` | Windows | A focus keeper plus Win32 modal dismissal for any process with a main window. |
 
 ```json
-"attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}} Unity"
+"attendCommand": "bash .milestoner/adapters/attend.sh {{seconds}} YourApp"
 ```
+
+The application name is required: without one both samples exit `2` and do nothing.
 
 Whatever the language, an adapter has the same four obligations, and both samples follow them:
 
@@ -1924,7 +1933,7 @@ container-based loops are not an option.
 "liveness": ["Assets/Scripts", "Logs/editmode-latest.xml"],
 "infra": { "deathSeconds": 120 },
 "environment": {
-  "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}}",
+  "attendCommand": "powershell -ExecutionPolicy Bypass -File .milestoner/adapters/attend.ps1 -Seconds {{seconds}} -ProcessName Unity",
   "attendSeconds": 120
 }
 ```
