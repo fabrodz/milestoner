@@ -5,8 +5,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+The evidence gate checks the claim instead of only its shape. See D-041.
+
 ### Added
 
+- `verify.command`: a shell command the engine runs in the project root after every `done` claim,
+  with `{{milestoneId}}` and `{{run}}` substituted. A non-zero exit, or running past
+  `verify.timeoutSeconds` (default 1800), grades the attempt incomplete. `verify.milestones` replaces
+  it per milestone, `null` skipping it. Output lands in `<transcript>.verify.log`, and the run log
+  gets a `verified` or `verify-failed` line. Off by default.
+- `verify.requireTag`, on by default: in a git work tree, a `done` milestone must have the tag
+  `<run>-<milestoneId>` that `lint` already requires its Exit section to name. Skipped outside git.
+- `lint` warns `orphan-verify` for a `verify.milestones` key that names no milestone.
+- A retry's kickoff names why the last graded attempt was refused, so the next session does not
+  repeat the claim blind.
+- The planner skill sets `verify.command` from the user's answer to "how would you check this by
+  hand"; the supervisor skill treats a `verifying` pulse as a wait, not a hung session.
 - `livenessIgnore` in `config.json`: the folder names the liveness scan skips inside a watched
   directory. It was a fixed list in the engine, so a project with real source in a folder called
   `bin` or `Library` had its edits there ignored with nothing to say so. Setting it replaces the
@@ -15,6 +29,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A `done` with fewer evidence lines than its prompt has acceptance criteria is downgraded to
+  incomplete. It used to need only one line.
+- A run upgraded mid-flight inside a git repository now has its `done` claims checked for the tag.
+  A session that committed without tagging is retried once and told to tag; set
+  `"verify": {"requireTag": false}` to keep the old behaviour.
 - `Library` and `Temp` are no longer skipped by default. Both were there for Unity, whose editor
   writes to them on its own. A Unity project that watches a directory containing them needs
   `"livenessIgnore": ["node_modules", "dist", "obj", "bin", "Library", "Temp"]`, or the editor will

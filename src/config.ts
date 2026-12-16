@@ -32,6 +32,7 @@ export function defaultConfig(run: string, projectRoot: string): MilestonerConfi
     liveness: [],
     livenessIgnore: ["node_modules", "dist", "obj", "bin"],
     environment: { attendCommand: null, attendSeconds: 120 },
+    verify: { command: null, milestones: {}, requireTag: true, timeoutSeconds: 1800 },
   };
 }
 
@@ -58,6 +59,21 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
   if (!isFolderNameList(livenessIgnore)) {
     throw new Error(`${configPath}: "livenessIgnore" must be a list of folder names, not paths`);
   }
+  const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (raw.verify !== undefined && !isObject(raw.verify)) throw new Error(`${configPath}: "verify" must be an object`);
+  if (raw.verify?.milestones !== undefined && !isObject(raw.verify.milestones)) {
+    throw new Error(`${configPath}: "verify.milestones" must be an object of milestone id to command`);
+  }
+  const verify = { ...base.verify, ...raw.verify, milestones: { ...raw.verify?.milestones } };
+  const commandOk = (c: unknown) => c === null || (typeof c === "string" && c.trim() !== "");
+  if (!commandOk(verify.command)) throw new Error(`${configPath}: "verify.command" must be a command line or null`);
+  for (const [id, c] of Object.entries(verify.milestones)) {
+    if (!commandOk(c)) throw new Error(`${configPath}: "verify.milestones.${id}" must be a command line or null`);
+  }
+  if (typeof verify.requireTag !== "boolean") throw new Error(`${configPath}: "verify.requireTag" must be true or false`);
+  if (typeof verify.timeoutSeconds !== "number" || !(verify.timeoutSeconds > 0)) {
+    throw new Error(`${configPath}: "verify.timeoutSeconds" must be a positive number`);
+  }
   return {
     ...base,
     ...raw,
@@ -70,11 +86,19 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     liveness: raw.liveness ?? base.liveness,
     livenessIgnore,
     environment: { ...base.environment, ...raw.environment },
+    verify,
   };
 }
 
 function isFolderNameList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((name) => typeof name === "string" && /^[^\\/]+$/.test(name));
+}
+
+/** The command that checks a `done` on this milestone, or null when none applies. */
+export function resolveVerifyCommand(config: MilestonerConfig, milestoneId: string): string | null {
+  const own = config.verify.milestones;
+  const line = Object.hasOwn(own, milestoneId) ? own[milestoneId] : config.verify.command;
+  return line ? renderTemplate(line, { milestoneId, run: config.run }) : null;
 }
 
 /** Substitute {{placeholders}}; an unknown placeholder is left as-is so it is visible in the log. */

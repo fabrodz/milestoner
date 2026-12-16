@@ -35,3 +35,35 @@ test("steering is inlined into the kickoff, not merely referenced", () => {
   assert.match(kickoff, /overrides the milestone prompt/);
   assert.match(kickoff, /does not license\ndropping an acceptance criterion/);
 });
+
+test("a retry is told why the last attempt was refused", () => {
+  const refused: Milestone = {
+    ...milestone,
+    attempts: 1,
+    history: [
+      {
+        attempt: 1,
+        startedAt: "",
+        endedAt: "",
+        seconds: 600,
+        exitCode: 0,
+        transcript: ".milestoner/logs/M01.log",
+        outcome: "incomplete",
+        detail: 'claimed "done" but `npm test` exited 1',
+      },
+      { attempt: 2, startedAt: "", endedAt: "", seconds: 3, exitCode: 1, transcript: "", outcome: "infra-failure", detail: "crash" },
+    ],
+  };
+  const kickoff = buildKickoff(config, layout, refused, null);
+  assert.match(kickoff, /Attempt 1 of this milestone was graded incomplete: claimed "done" but `npm test` exited 1\./);
+  assert.ok(!kickoff.includes("crash"), "an infrastructure record says nothing about the work");
+});
+
+test("a first attempt, or one after a block, carries no refusal line", () => {
+  assert.ok(!buildKickoff(config, layout, milestone, null).includes("graded incomplete"));
+  const unblocked: Milestone = {
+    ...milestone,
+    history: [{ attempt: 1, startedAt: "", endedAt: "", seconds: 9, exitCode: 0, transcript: "", outcome: "blocked" }],
+  };
+  assert.ok(!buildKickoff(config, layout, unblocked, null).includes("graded incomplete"));
+});
