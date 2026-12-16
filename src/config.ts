@@ -30,6 +30,7 @@ export function defaultConfig(run: string, projectRoot: string): MilestonerConfi
       infraFailurePatterns: ["stream disconnected", "connection refused", "econnrefused", "authentication failed", "not logged in"],
     },
     liveness: [],
+    livenessIgnore: ["node_modules", "dist", "obj", "bin"],
     environment: { attendCommand: null, attendSeconds: 120 },
     verify: { command: null, milestones: {}, requireTag: true, timeoutSeconds: 1800 },
   };
@@ -54,6 +55,10 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     if (raw[key] === undefined) throw new Error(`${configPath}: missing required field "${key}"`);
   }
   const base = defaultConfig(String(raw.run), projectRoot);
+  const livenessIgnore: unknown = raw.livenessIgnore ?? base.livenessIgnore;
+  if (!isFolderNameList(livenessIgnore)) {
+    throw new Error(`${configPath}: "livenessIgnore" must be a list of folder names, not paths`);
+  }
   const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
   if (raw.verify !== undefined && !isObject(raw.verify)) throw new Error(`${configPath}: "verify" must be an object`);
   if (raw.verify?.milestones !== undefined && !isObject(raw.verify.milestones)) {
@@ -79,9 +84,14 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     models: { ...base.models, ...raw.models },
     infra: { ...base.infra, ...raw.infra },
     liveness: raw.liveness ?? base.liveness,
+    livenessIgnore,
     environment: { ...base.environment, ...raw.environment },
     verify,
   };
+}
+
+function isFolderNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((name) => typeof name === "string" && /^[^\\/]+$/.test(name));
 }
 
 /** The command that checks a `done` on this milestone, or null when none applies. */

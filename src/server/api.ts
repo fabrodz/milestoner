@@ -39,7 +39,7 @@ function tail(file: string, count: number): string[] {
 export function snapshot(ctx: ApiContext) {
   const state = loadState(ctx.layout.state);
   const pulse = readPulse(ctx.layout.pulse);
-  const live = newestSignal(ctx.config.projectRoot, ctx.config.liveness);
+  const live = newestSignal(ctx.config);
   const runnerAlive = pulse ? isProcessAlive(pulse.pid) : false;
 
   return {

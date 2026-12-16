@@ -345,7 +345,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
           pulse(next, attempt, sessionStartedAt, "session-launched");
         },
         onTick: (elapsed) => {
-          const live = newestSignal(config.projectRoot, config.liveness);
+          const live = newestSignal(config);
           const age = live ? `, newest signal ${humanDuration(Date.now() - live.mtime.getTime())} old (${live.path})` : "";
           info(color.dim(`  ${next.id} running ${humanDuration(elapsed)}${age}`));
           pulse(next, attempt, sessionStartedAt, `running ${humanDuration(elapsed)}`);

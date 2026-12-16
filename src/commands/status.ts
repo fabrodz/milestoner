@@ -34,7 +34,7 @@ export function status(options: StatusOptions): number {
   const counts = summarize(state);
   const pulse = readPulse(layout.pulse);
   const runnerAlive = pulse ? isProcessAlive(pulse.pid) : false;
-  const live = newestSignal(config.projectRoot, config.liveness);
+  const live = newestSignal(config);
   const signalAgeMs = live ? Date.now() - live.mtime.getTime() : null;
 
   if (options.json) {

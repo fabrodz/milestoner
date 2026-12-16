@@ -2,9 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readJsonIfExists, removeIfExists, writeJsonAtomic } from "./util/fs.js";
 import { resolveFrom } from "./paths.js";
-import type { Pulse } from "./types.js";
-
-const SKIP = new Set(["node_modules", ".git", ".milestoner", "dist", "Library", "Temp", "obj", "bin"]);
+import type { MilestonerConfig, Pulse } from "./types.js";
 
 export interface LivenessSignal {
   path: string;
@@ -22,7 +20,7 @@ export function verdictFor(ageMs: number | null): LivenessVerdict {
   return ageMs < STALE_MS ? "alive" : ageMs < HUNG_MS ? "slow" : "hung";
 }
 
-function newestUnder(root: string, depth: number): LivenessSignal | null {
+function newestUnder(root: string, ignore: ReadonlySet<string>, depth: number): LivenessSignal | null {
   let best: LivenessSignal | null = null;
   let entries;
   try {
@@ -31,11 +29,11 @@ function newestUnder(root: string, depth: number): LivenessSignal | null {
     return null;
   }
   for (const entry of entries) {
-    if (entry.name.startsWith(".") || SKIP.has(entry.name)) continue;
+    if (entry.name.startsWith(".") || ignore.has(entry.name)) continue;
     const full = join(root, entry.name);
     if (entry.isDirectory()) {
       if (depth <= 0) continue;
-      const nested = newestUnder(full, depth - 1);
+      const nested = newestUnder(full, ignore, depth - 1);
       if (nested && (!best || nested.mtime > best.mtime)) best = nested;
     } else {
       try {
@@ -54,13 +52,17 @@ function newestUnder(root: string, depth: number): LivenessSignal | null {
  * transcript. It streams now (D-040), so it would tick over; it would also tick over for an agent
  * narrating a retry loop it never escapes. An mtime moves only when something was done.
  */
-export function newestSignal(projectRoot: string, watch: string[], depth = 6): LivenessSignal | null {
+export function newestSignal(
+  { projectRoot, liveness, livenessIgnore }: Pick<MilestonerConfig, "projectRoot" | "liveness" | "livenessIgnore">,
+  depth = 6,
+): LivenessSignal | null {
+  const ignore = new Set(livenessIgnore);
   let best: LivenessSignal | null = null;
-  for (const entry of watch) {
+  for (const entry of liveness) {
     const full = resolveFrom(projectRoot, entry);
     let candidate: LivenessSignal | null = null;
     try {
-      candidate = statSync(full).isDirectory() ? newestUnder(full, depth) : { path: full, mtime: statSync(full).mtime };
+      candidate = statSync(full).isDirectory() ? newestUnder(full, ignore, depth) : { path: full, mtime: statSync(full).mtime };
     } catch {
       continue;
     }
