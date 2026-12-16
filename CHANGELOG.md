@@ -3,9 +3,10 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses semantic versioning.
 
-## [Unreleased]
+## [0.11.0] - 2026-12-16
 
-The evidence gate checks the claim instead of only its shape. See D-041.
+The evidence gate checks a `done` claim instead of only its shape (D-041), and the liveness scan no
+longer assumes the project is a Unity one.
 
 ### Added
 
@@ -20,7 +21,9 @@ The evidence gate checks the claim instead of only its shape. See D-041.
 - A retry's kickoff names why the last graded attempt was refused, so the next session does not
   repeat the claim blind.
 - The planner skill sets `verify.command` from the user's answer to "how would you check this by
-  hand"; the supervisor skill treats a `verifying` pulse as a wait, not a hung session.
+  hand"; the supervisor skill treats a `verifying` pulse as a wait, not a hung session. Re-run
+  `milestoner skill install --force` to pick this up: the installer will not overwrite a skill you
+  already have.
 - `livenessIgnore` in `config.json`: the folder names the liveness scan skips inside a watched
   directory. It was a fixed list in the engine, so a project with real source in a folder called
   `bin` or `Library` had its edits there ignored with nothing to say so. Setting it replaces the

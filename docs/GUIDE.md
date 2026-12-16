@@ -3,7 +3,7 @@
 Everything you need to plan, launch and babysit an autonomous run. Written for the person who is
 going to leave a coding agent working for ten hours and wants to find something real in the morning.
 
-Applies to **v0.10**: the engine (`init`, `add`, `lint`, `run`, `status`, `unblock`), the active
+Applies to **v0.11**: the engine (`init`, `add`, `lint`, `run`, `status`, `unblock`), the active
 supervisor (`skill install`, `kill`, `attend`, `transcript`), mid-flight steering (`steer`), the
 HTML run report (`report`), the local web panel (`serve`, or `run --serve`), the machine-level run
 registry (`runs`), agent fallback, and the two Claude Code skills (`skill install`). Where a
@@ -30,7 +30,7 @@ behaviour is planned for a later version it says so.
 - [Recipes](#recipes)
 - [Troubleshooting](#troubleshooting)
 - [FAQ](#faq)
-- [Limits of v0.10](#limits-of-v010)
+- [Limits of v0.11](#limits-of-v011)
 
 ## What milestoner actually does
 
@@ -2189,7 +2189,7 @@ it as a protocol violation and fix the prompt.
 **Does `done` mean the code is good?** It means the acceptance criteria have written evidence. The
 strength of that guarantee is the quality of your criteria. Review the tags.
 
-## Limits of v0.10
+## Limits of v0.11
 
 - **One install channel.** npm is the only distribution; the Claude Code skills are written by
   `milestoner skill install` from the installed package. The plugin/marketplace channel v0.4
@@ -2202,6 +2202,9 @@ strength of that guarantee is the quality of your criteria. Review the tags.
   that speaks NDJSON of another shape is merely raw. The table under
   [Running a different agent](#running-a-different-agent) says what that means per agent. Teaching
   the renderer a second format is a config-independent change; guessing at one is not.
+- **The tag check proves a tag exists, not where it points.** On a retry, the tag a refused attempt
+  left behind already satisfies it. Whether the tag names the final commit is still the session's
+  word, so look before using one as a rollback point.
 - **One run per project directory.** Runs across the machine are listed by
   [`milestoner runs`](#milestoner-runs), which reads a registry at `~/.milestoner/runs.json`, and
   the [machine panel](#the-machine-panel---all) is the view across them in a browser - one panel,

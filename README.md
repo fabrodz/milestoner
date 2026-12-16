@@ -368,6 +368,10 @@ a local model through Ollama, the fallback pool - are in
   the file holds (D-040). One renderer serves both readers: the panel follows the running session,
   and [`milestoner transcript`](#commands) hands the supervisor the same thing in prose, so an
   intervention can name what it saw instead of quoting a timer. Done.
+- **v0.11** the gate checks the claim. A `done` needs one evidence line per acceptance criterion, the
+  milestone's tag when the project is a git repository, and a passing `verify.command` when one is
+  set; a refused attempt tells the next one why (D-041). The folders the liveness scan skips became
+  config, and the example adapters stopped assuming Unity. Done.
 
 Validated end to end, by building itself. v0.4 was a four-milestone milestoner run and v0.5 to v0.6
 was a seven-milestone one, every milestone a fresh Claude Code session graded against the evidence it
