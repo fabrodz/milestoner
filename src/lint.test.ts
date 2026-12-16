@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderTemplate } from "./config.js";
-import { lintRun, type LintFinding, type LintInput, type LintMilestone } from "./lint.js";
+import { criterionCount, lintRun, type LintFinding, type LintInput, type LintMilestone } from "./lint.js";
 import { MILESTONE_TEMPLATE } from "./templates/milestone.js";
 
 const RUN = "checkout-v2";
@@ -39,6 +39,7 @@ function input(overrides: Partial<LintInput> = {}): LintInput {
     milestones: [milestone("M01")],
     promptFiles: ["M01.md"],
     modelKeys: [],
+    verifyKeys: [],
     protocol: `# Execution protocol - run "${RUN}"\n\nThe rules.\n`,
     livenessCount: 1,
     agent: { command: "claude", args: ["-p", "{{kickoff}}", "--output-format", "stream-json", "--verbose"] },
@@ -233,4 +234,25 @@ test("a streaming claude agent is clean, however it was spelled on the path", ()
   for (const command of ["claude", "/usr/local/bin/claude", "C:\\npm\\claude.cmd"]) {
     assert.equal(lintRun(input({ agent: { command, args } })).find((f) => f.rule === "agent-not-streaming"), undefined, command);
   }
+});
+
+test("orphan-verify: a verify.milestones key naming no milestone", () => {
+  const findings = only(lintRun(input({ verifyKeys: ["M01", "M42"] })), "orphan-verify");
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0]?.severity, "warning");
+  assert.match(findings[0]?.message ?? "", /verify\.milestones\."M42"/);
+});
+
+test("criterionCount: one per bullet, continuation lines folded in", () => {
+  assert.equal(criterionCount(prompt("M01")), 2);
+});
+
+test("criterionCount: zero when there is nothing to count", () => {
+  assert.equal(criterionCount(null), 0);
+  assert.equal(criterionCount("# M01\n\n## Objective\n\nA thing.\n"), 0);
+  assert.equal(criterionCount("# M01\n\n## Acceptance criteria\n\nIt should work.\n"), 0);
+});
+
+test("criterionCount: CRLF prompts count the same", () => {
+  assert.equal(criterionCount(prompt("M01").replaceAll("\n", "\r\n")), 2);
 });

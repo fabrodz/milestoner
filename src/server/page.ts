@@ -188,6 +188,10 @@ details.ref pre{max-height:none}
             <tr><td><code>infra.usageLimitPatterns</code></td><td>see config</td><td>Case-insensitive substrings searched in the transcript to detect a usage limit, refunding the attempt.</td></tr>
             <tr><td><code>liveness</code></td><td>[]</td><td>Paths, relative to the project root, whose mtime proves work is happening. Never the transcript itself.</td></tr>
             <tr><td><code>environment.attendCommand</code></td><td>null</td><td>Shell command run by <code>milestoner attend</code>, with a <code>{{seconds}}</code> placeholder. Null disables it.</td></tr>
+            <tr><td><code>verify.command</code></td><td>null</td><td>Shell command the engine runs after every done claim, with <code>{{milestoneId}}</code> and <code>{{run}}</code>. A non-zero exit refuses the claim and consumes the attempt.</td></tr>
+            <tr><td><code>verify.milestones</code></td><td>{}</td><td>Per milestone id, replaces <code>verify.command</code>, e.g. <code>{"M04":"npm run e2e"}</code>. Null skips it for that milestone.</td></tr>
+            <tr><td><code>verify.requireTag</code></td><td>true</td><td>In a git repository, a done milestone must have the tag <code>&lt;run&gt;-&lt;id&gt;</code>. Skipped outside git.</td></tr>
+            <tr><td><code>verify.timeoutSeconds</code></td><td>1800</td><td>How long the verify command may run before it is killed and the claim refused.</td></tr>
           </tbody>
         </table>
         <p class="muted small" style="margin-top:.8rem">Agent blocks, ready to paste into the <code>agent</code> key:</p>

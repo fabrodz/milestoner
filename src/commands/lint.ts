@@ -1,23 +1,16 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { lintRun, type LintFinding, type LintInput } from "../lint.js";
 import type { Layout } from "../paths.js";
 import { loadState } from "../state.js";
 import type { MilestonerConfig, RunState } from "../types.js";
+import { readTextIfExists } from "../util/fs.js";
 import { color, fail } from "../util/log.js";
 
 const SEVERITY: Record<LintFinding["severity"], string> = {
   error: color.red("error  "),
   warning: color.yellow("warning"),
 };
-
-function readIfPresent(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return null;
-  }
-}
 
 // Only .md files count as prompts: an editor backup or .DS_Store is not an orphan worth a finding.
 function promptFilesIn(dir: string): string[] {
@@ -36,11 +29,12 @@ export function collectLintInput(config: MilestonerConfig, layout: Layout, state
       title: m.title,
       status: m.status,
       prompt: m.prompt,
-      text: readIfPresent(join(layout.prompts, m.prompt)),
+      text: readTextIfExists(join(layout.prompts, m.prompt)),
     })),
     promptFiles: promptFilesIn(layout.prompts),
     modelKeys: Object.keys(config.models),
-    protocol: readIfPresent(layout.protocol),
+    verifyKeys: Object.keys(config.verify.milestones),
+    protocol: readTextIfExists(layout.protocol),
     livenessCount: config.liveness.length,
     agent: { command: config.agent.command, args: config.agent.args },
   };

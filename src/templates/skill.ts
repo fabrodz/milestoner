@@ -103,6 +103,9 @@ two kills on one milestone means the milestone, not the session, is the problem.
 alive)
 Do nothing. The engine is already waiting for the announced reset and is not consuming attempts.
 Report the wait and when it ends. Relaunching early only burns the next window.
+The same holds while \`status --json\` shows the pulse's last event as \`verifying\`: the session has
+ended and the engine is running the project's verify command against its \`done\` claim. There is no
+session to kill, and the command ends itself at \`verify.timeoutSeconds\`.
 
 **6. Runner dead, work remaining** (\`runComplete\` false, nothing blocked, no runner process)
 Relaunch it detached and non-blocking from the project root:

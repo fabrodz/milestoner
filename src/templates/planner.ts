@@ -72,6 +72,12 @@ the user approves it. Only then write files.
 4. Set the milestone titles in \`state.json\` to match (under the hard rule above).
 5. Point \`"liveness"\` in \`.milestoner/config.json\` at paths that prove work is happening: source
    directories, test-result files, tool logs. The transcript is never one.
+6. Set \`"verify.command"\` in the same file to the command the user named for "how would you check
+   this by hand", when there is one that a machine can run: the test suite, a build, a lint. The
+   engine runs it after every \`done\` claim and refuses the claim on a non-zero exit, so it has to
+   pass on a finished milestone and fail on an unfinished one. A milestone that needs a different
+   check gets its own entry under \`"verify.milestones"\`; one that no command can check gets \`null\`
+   there. Leave it \`null\` rather than invent one.
 
 ## 4. Check before handing over
 

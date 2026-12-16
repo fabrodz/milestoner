@@ -18,8 +18,9 @@ Supervised autonomous-run engine for coding agents. A milestone state machine th
 fresh headless agent session per milestone, grades what each session claims against written
 evidence, and refuses to spend a retry on a usage limit.
 
-A milestone only counts when something on disk proves it: a passing test, a diff, a commit. The
-marker moves only when the session's claim and the evidence it left behind agree.
+A milestone only counts when the engine can check it, not when the session says so: one evidence
+line per acceptance criterion, the milestone's git tag, and, when you configure one, your own verify
+command passing. A claim any of those refutes is a retry, and the retry is told why.
 
 milestoner does not remove your work; it moves it. The hours of execution go to the agent, but the
 design, the decomposition and the acceptance criteria are yours, written before the run starts. It
@@ -140,8 +141,10 @@ overnight is the one worth being told about.
 2. **The engine owns `state.json`.** The session writes one small drop box, `.milestoner/result.json`,
    with its status, its evidence lines and, when blocked, its diagnosis. The engine grades that,
    merges it, and archives the raw claim under `.milestoner/results/`.
-3. **Evidence is a gate.** `done` with no evidence line per acceptance criterion is downgraded to
-   incomplete and retried. The verdict never comes from the exit code.
+3. **Evidence is a gate the engine checks.** A `done` is downgraded to incomplete and retried when it
+   carries fewer evidence lines than the prompt has acceptance criteria, when the git tag
+   `<run>-<milestoneId>` it promised does not exist, or when `verify.command` fails. The verdict
+   never comes from the exit code.
 4. **`blocked` needs a diagnosis**: exact symptom, everything tried, the single clearest user
    action. Blocked is a handoff with an address, not a failure.
 5. **Infrastructure is not failure.** A session that dies in seconds with a tiny transcript, hits a
@@ -287,13 +290,21 @@ only one that knows a panel exists; the file version links nowhere, which is wha
              "args": ["-p", "{{kickoff}}", "--output-format", "stream-json", "--verbose",
                       "--dangerously-skip-permissions"] },
   "liveness": ["src", "tests/results/latest.txt"],
-  "environment": { "attendCommand": null, "attendSeconds": 120 }
+  "environment": { "attendCommand": null, "attendSeconds": 120 },
+  "verify": { "command": "npm test", "milestones": {}, "requireTag": true, "timeoutSeconds": 1800 }
 }
 ```
 
 **Set `liveness`.** It is the list of paths whose mtime proves work is happening. Without it,
 `status` can tell you a process exists but not that it is doing anything, which is the difference
 between a run that is thinking and a run that is wedged.
+
+**Set `verify.command`.** It is the check the engine runs itself after every `done` claim, in the
+project root; a non-zero exit refuses the claim. Without it the engine still counts evidence lines
+and checks the tag, but whether the tests pass is the session's word. `verify.milestones` gives a
+milestone its own command (`{"M04": "npm run e2e"}`) or `null` to skip it. The whole check is in
+[the guide](docs/GUIDE.md#how-the-engine-grades-a-session) and the reasoning in
+[D-041](docs/DECISIONS.md#d-041---the-engine-checks-a-done-itself-before-it-believes-it-2026-12-13).
 
 `models` maps a milestone id to the model its session runs on (`{"M03": "opus"}`), so a plan can
 spend a cheap model on the mechanical milestones and a stronger one on the hard ones. It is read at
