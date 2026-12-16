@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pause } from "./time.js";
+
+const RENAME_RETRY_MS = 1_000;
 
 export function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true });
@@ -36,7 +39,30 @@ export function writeTextAtomic(file: string, content: string): void {
   ensureDir(dirname(file));
   const tmp = join(dirname(file), `.${randomBytes(6).toString("hex")}.tmp`);
   writeFileSync(tmp, content, "utf8");
-  renameSync(tmp, file);
+  try {
+    renameOver(tmp, file);
+  } catch (err) {
+    removeIfExists(tmp);
+    throw err;
+  }
+}
+
+/**
+ * Windows refuses to replace a file another process has open, and the panel and `status` read these
+ * files while the runner writes them. The refusal clears in milliseconds; a runner it killed would not.
+ */
+function renameOver(from: string, to: string): void {
+  const deadline = Date.now() + RENAME_RETRY_MS;
+  for (;;) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (err) {
+      const refused = ["EPERM", "EACCES", "EBUSY"].includes((err as NodeJS.ErrnoException).code ?? "");
+      if (process.platform !== "win32" || !refused || Date.now() > deadline) throw err;
+    }
+    pause(5);
+  }
 }
 
 export function writeFileIfMissing(file: string, content: string): boolean {
