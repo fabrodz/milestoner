@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { delimiter, extname, join, sep } from "node:path";
 import { isProcessAlive } from "./pulse.js";
@@ -11,6 +11,9 @@ const isWindows = process.platform === "win32";
 
 /** How long a session gets to honour SIGTERM before the group is killed outright. */
 export const KILL_GRACE_MS = 5000;
+
+/** How long output may still arrive after the agent has exited, before the engine stops waiting. */
+const EXIT_GRACE_MS = 5000;
 
 /** Resolve a bare command name against PATH/PATHEXT so we know whether we are launching a shim. */
 export function resolveExecutable(command: string): string {
@@ -55,6 +58,15 @@ export interface SessionOptions {
   signal?: AbortSignal;
   /** Grace between the abort's SIGTERM and the SIGKILL that follows it. Tests shorten it. */
   killGraceMs?: number;
+  exitGraceMs?: number;
+  limits?: SessionWatch;
+}
+
+export interface SessionWatch {
+  idleMs: number | null;
+  maxMs: number | null;
+  /** Any value that changes when a watched path does; null when nothing is watched. */
+  signal: () => string | null;
 }
 
 /**
@@ -106,6 +118,10 @@ export interface SessionOutcome {
   ms: number;
   transcript: string;
   bytes: number;
+  /** Why the engine ended the session itself, or null when it ended on its own. */
+  stopped: string | null;
+  /** The agent exited but something it started still holds its output open. */
+  leftover: boolean;
 }
 
 export function runSession(options: SessionOptions): Promise<SessionOutcome> {
@@ -147,9 +163,11 @@ export function runSession(options: SessionOptions): Promise<SessionOutcome> {
   const tickMs = (options.tickSeconds ?? 60) * 1000;
   const ticker = options.onTick ? setInterval(() => options.onTick!(Date.now() - started), tickMs) : null;
   let escalation: NodeJS.Timeout | null = null;
+  let stopping = false;
   const onAbort = () => {
     const pid = child.pid;
-    if (pid === undefined) return;
+    if (pid === undefined || stopping) return;
+    stopping = true;
     terminateSessionTree(pid, "SIGTERM");
     if (isWindows) return;
     escalation = setTimeout(() => terminateSessionTree(pid, "SIGKILL"), options.killGraceMs ?? KILL_GRACE_MS);
@@ -157,12 +175,21 @@ export function runSession(options: SessionOptions): Promise<SessionOutcome> {
   };
   options.signal?.addEventListener("abort", onAbort, { once: true });
 
+  let stopped: string | null = null;
+  const watchdog = options.limits
+    ? watchSession(child, options.limits, (reason) => {
+        if (stopping) return;
+        stopped = reason;
+        onAbort();
+      })
+    : null;
+
   return new Promise((resolve, reject) => {
-    child.on("error", (err) => {
-      finish();
-      reject(new Error(`failed to launch "${options.command}": ${err.message}`));
-    });
-    child.on("close", (code, signal) => {
+    let settled = false;
+    let exitTimer: NodeJS.Timeout | null = null;
+    const settle = (code: number | null, signal: NodeJS.Signals | null, leftover: boolean) => {
+      if (settled) return;
+      settled = true;
       finish();
       resolve({
         exitCode: code,
@@ -170,10 +197,29 @@ export function runSession(options: SessionOptions): Promise<SessionOutcome> {
         ms: Date.now() - started,
         transcript: options.transcript,
         bytes: fileSize(options.transcript),
+        stopped,
+        leftover,
       });
+    };
+    child.on("error", (err) => {
+      finish();
+      reject(new Error(`failed to launch "${options.command}": ${err.message}`));
+    });
+    child.on("close", (code, signal) => settle(code, signal, false));
+    // "close" waits for every holder of the pipes, so a dev server the agent left running would
+    // hold the run until it ended. The exit is what says the session is over.
+    child.on("exit", (code, signal) => {
+      const grace = (options.exitGraceMs ?? EXIT_GRACE_MS) + (stopping ? (options.killGraceMs ?? KILL_GRACE_MS) : 0);
+      exitTimer = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        settle(code, signal, true);
+      }, grace);
     });
 
     function finish() {
+      if (exitTimer) clearTimeout(exitTimer);
+      if (watchdog) clearInterval(watchdog);
       if (ticker) clearInterval(ticker);
       // Cleared before the pid can be recycled: the escalation holds a pid, not a handle.
       if (escalation) clearTimeout(escalation);
@@ -183,8 +229,52 @@ export function runSession(options: SessionOptions): Promise<SessionOutcome> {
   });
 }
 
+/**
+ * End a session that has gone quiet, or run too long. Quiet is only judged once there is something to
+ * judge by: an agent that prints nothing until it exits, with no liveness paths configured, looks the
+ * same working as hung. Time is added up step by step rather than read off the clock, so a suspended
+ * machine counts as one step and not as hours of silence.
+ */
+function watchSession(child: ChildProcess, limits: SessionWatch, stop: (reason: string) => void): NodeJS.Timeout | null {
+  const { idleMs, maxMs } = limits;
+  const shortest = Math.min(idleMs ?? Infinity, maxMs ?? Infinity);
+  if (!Number.isFinite(shortest)) return null;
+  const step = Math.max(50, Math.min(30_000, shortest / 10));
+
+  let heard = false;
+  let quiet = 0;
+  let total = 0;
+  let last = Date.now();
+  let seen = limits.signal();
+  const onOutput = () => {
+    heard = true;
+    quiet = 0;
+  };
+  child.stdout?.on("data", onOutput);
+  child.stderr?.on("data", onOutput);
+
+  return setInterval(() => {
+    const now = Date.now();
+    const passed = Math.min(Math.max(0, now - last), step * 2);
+    last = now;
+    total += passed;
+    quiet += passed;
+    const current = limits.signal();
+    if (current !== seen) {
+      seen = current;
+      quiet = 0;
+    }
+    if (maxMs !== null && total >= maxMs) stop(`it reached the ${minutes(maxMs)} session limit`);
+    else if (idleMs !== null && quiet >= idleMs && (heard || current !== null)) {
+      stop(`it showed no output and no liveness signal for ${minutes(idleMs)}`);
+    }
+  }, step);
+}
+
+const minutes = (ms: number) => `${Math.round(ms / 6_000) / 10}-minute`;
+
 export interface InfraVerdict {
-  reason: "usage-limit" | "agent-failure" | "instant-death" | "crash";
+  reason: "usage-limit" | "api-error" | "agent-failure" | "instant-death" | "crash";
   waitSeconds: number;
   detail: string;
 }
@@ -198,6 +288,8 @@ export interface InfraInput {
   /** The agent stating outright that its quota is gone, rather than a substring suggesting it.
    *  `resetsAt` is epoch seconds when the agent named a time. */
   usageLimit?: { resetsAt: number | null } | null;
+  /** The API failure the agent closed on, in its own words. */
+  apiError?: string | null;
   text: string;
   wroteResult: boolean;
 }
@@ -234,6 +326,12 @@ export function classifyInfraFailure(input: InfraInput, infra: InfraConfig, now:
         ? `the agent reported its quota gone, waiting ${Math.round(untilReset / 60)}m for the announced reset`
         : "the agent reported its quota gone, with no reset time",
     };
+  }
+
+  // Outside deathSeconds for the same reason: an API that went down two hours in says nothing about
+  // the milestone, and three quick retries against it would block the run for the rest of the night.
+  if (input.apiError) {
+    return { reason: "api-error", waitSeconds: infra.genericWaitSeconds, detail: `the session ended on "${input.apiError}"` };
   }
 
   if (input.seconds < infra.deathSeconds) {
@@ -295,6 +393,21 @@ export interface TranscriptEvidence {
   /** The tail the infra patterns are searched in, preamble removed. */
   text: string;
   usageLimit: { resetsAt: number | null } | null;
+  apiError: string | null;
+}
+
+/**
+ * The API error a session closed on, when it is one the work did not cause. A 400 or a 413 is the
+ * request being wrong, which the next session may well repeat, so it stays charged.
+ */
+function refundableApiError(event: Record<string, unknown>): string | null {
+  if (event.is_error !== true) return null;
+  const said = typeof event.result === "string" ? event.result.trim() : "";
+  const status = Number(event.api_error_status ?? /^API Error:?\s*\(?(\d{3})\b/i.exec(said)?.[1]);
+  const byStatus = [401, 403, 408, 429].includes(status) || (status >= 500 && status < 600);
+  const byWords = !status && /^API Error\b.*(overloaded|connection|timed out|timeout|network)/is.test(said);
+  if (!byStatus && !byWords) return null;
+  return (said || `API error ${status}`).replace(/\s+/g, " ").slice(0, 160);
 }
 
 function exhaustedQuota(event: Record<string, unknown>): { resetsAt: number | null } | null {
@@ -324,23 +437,25 @@ export function readTranscriptEvidence(file: string, maxTextBytes = 20_000): Tra
   try {
     raw = readFileSync(file, "utf8");
   } catch {
-    return { bytes: 0, text: "", usageLimit: null };
+    return { bytes: 0, text: "", usageLimit: null, apiError: null };
   }
 
   const lines = raw.split("\n");
   let bytes = 0;
   let usageLimit: { resetsAt: number | null } | null = null;
+  let apiError: string | null = null;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!;
     const counting = bytes < WORK_CAP;
-    // Past the cap only one event is still worth finding, and it names itself in its own text.
-    if (!counting && !line.includes('"rate_limit_event"')) continue;
+    // Past the cap only two events are still worth finding, and both name themselves in their text.
+    if (!counting && !line.includes('"rate_limit_event"') && !line.includes('"is_error"')) continue;
     const event = parseEvent(line);
     const type = event ? String(event.type) : null;
     // The last event wins: a quota rejected early and allowed again is not the quota that ended
     // the session. Past the cap only these lines are parsed, so the last one is still the last one.
     if (type === "rate_limit_event") usageLimit = exhaustedQuota(event!);
+    if (type === "result") apiError = refundableApiError(event!);
     if (counting && (type === null || !PROTOCOL_EVENTS.has(type))) {
       bytes += Buffer.byteLength(line) + (i === lines.length - 1 ? 0 : 1);
     }
@@ -363,5 +478,5 @@ export function readTranscriptEvidence(file: string, maxTextBytes = 20_000): Tra
     .filter((line): line is string => line !== null)
     .join("\n");
 
-  return { bytes, text, usageLimit };
+  return { bytes, text, usageLimit, apiError };
 }
