@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -114,4 +114,11 @@ test("ensure finds the live panel without spawning, and without a CLI path spawn
   }
   const nothing = await ensureGlobalPanel({ cliPath: "", port: 4400, write: true });
   assert.equal(nothing, null, "no live panel and no CLI to spawn means none");
+});
+
+test("panel.json is readable by its owner alone", { skip: process.platform === "win32" && "Windows has no mode bits" }, async () => {
+  freshHome();
+  writeJsonAtomic(panelInfoPath(), infoOf(999_999, 1));
+  assert.equal(await claimPanel(infoOf(process.pid, 1)), true);
+  assert.equal(statSync(panelInfoPath()).mode & 0o777, 0o600);
 });

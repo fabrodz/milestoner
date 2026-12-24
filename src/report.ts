@@ -1,3 +1,4 @@
+import { formatUsd, runCost, sumCost } from "./cost.js";
 import { summarize } from "./state.js";
 import type { AttemptRecord, Milestone, RunState } from "./types.js";
 
@@ -37,6 +38,12 @@ function duration(ms: number): string {
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m`;
   return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** A session with no figure is named, never added up as free. */
+function costText(cost: { usd: number; unknown: number }, sessions: number): string {
+  if (cost.unknown === sessions) return "no data";
+  return cost.unknown ? `${formatUsd(cost.usd)} + ${cost.unknown} unknown` : formatUsd(cost.usd);
 }
 
 function attemptsOf(state: RunState): AttemptRecord[] {
@@ -127,13 +134,14 @@ function attemptTable(milestone: Milestone): string {
         <td>${a.attempt}</td>
         <td><span class="pill ${a.outcome}">${OUTCOME_LABEL[a.outcome]}</span></td>
         <td>${a.seconds}s</td>
+        <td>${sumCost([a]).unknown ? "no data" : formatUsd(a.costUsd!)}</td>
         <td>${a.exitCode === null ? "-" : a.exitCode}</td>
         <td class="mono">${escapeHtml(a.transcript)}${detail}${agent}${model}${steering}</td>
       </tr>`;
     })
     .join("");
   return `<table class="attempts">
-    <thead><tr><th>#</th><th>outcome</th><th>time</th><th>exit</th><th>transcript</th></tr></thead>
+    <thead><tr><th>#</th><th>outcome</th><th>time</th><th>cost</th><th>exit</th><th>transcript</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -162,6 +170,7 @@ function milestoneCard(milestone: Milestone, maxAttempts: number): string {
       ? `in progress${started ? ` since ${started}` : ""}, no session graded yet`
       : `${sessions} ${sessions === 1 ? "session" : "sessions"}`,
     `${milestone.attempts}/${maxAttempts} attempts charged`,
+    sessions ? `cost ${costText(sumCost(milestone.history), sessions)}` : null,
     milestone.finishedAt ? `finished ${escapeHtml(milestone.finishedAt.slice(0, 16).replace("T", " "))}` : null,
     wasted ? `${wasted} infrastructure ${wasted === 1 ? "retry" : "retries"} (not charged)` : null,
   ]
@@ -214,6 +223,7 @@ export function buildReport(input: ReportInput): string {
     { k: "sessions", v: String(attempts.length) },
     { k: "session time", v: duration(sessionSeconds * 1000) },
     { k: "wall clock", v: placed.length ? duration(window.to - window.from) : "-" },
+    { k: "estimated cost", v: attempts.length ? costText(runCost(state), attempts.length) : "-" },
     { k: "infrastructure retries", v: String(attempts.length - worked.length) },
     { k: "evidence lines", v: String(state.milestones.reduce((n, m) => n + m.evidence.length, 0)) },
   ];
@@ -318,6 +328,8 @@ footer { color: var(--muted); font-size: .8rem; margin-top: 2rem; text-align: ce
   <div class="stats">
     ${stats.map((s) => `<div class="stat"><div class="v">${escapeHtml(s.v)}</div><div class="k">${escapeHtml(s.k)}</div></div>`).join("")}
   </div>
+
+  <p class="sub">Cost is the agent's own estimate at list price, not a bill. "No data" is a session that reported none.</p>
 
   <section class="card">
     <h3>Timeline</h3>

@@ -31,14 +31,14 @@ export function readTextIfExists(file: string): string | null {
 }
 
 /** Write via a sibling temp file + rename: a killed runner never leaves a half-written state.json. */
-export function writeJsonAtomic(file: string, value: unknown): void {
-  writeTextAtomic(file, JSON.stringify(value, null, 2) + "\n");
+export function writeJsonAtomic(file: string, value: unknown, mode?: number): void {
+  writeTextAtomic(file, JSON.stringify(value, null, 2) + "\n", mode);
 }
 
-export function writeTextAtomic(file: string, content: string): void {
+export function writeTextAtomic(file: string, content: string, mode?: number): void {
   ensureDir(dirname(file));
   const tmp = join(dirname(file), `.${randomBytes(6).toString("hex")}.tmp`);
-  writeFileSync(tmp, content, "utf8");
+  writeFileSync(tmp, content, { encoding: "utf8", mode });
   try {
     renameOver(tmp, file);
   } catch (err) {

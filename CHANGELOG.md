@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- `budget.sessionUsd` and `budget.runUsd`: spend caps in US dollars, off by default. A session cut at
+  its cap blocks the milestone instead of being retried; a spent run stops with exit `2` and charges
+  no attempt. `agent.budgetArgs` names the flag for agents other than Claude Code. See D-043.
+- The report shows the estimated cost of the run, of each milestone and of each attempt, and counts
+  the sessions that reported none.
+
+### Changed
+
+- A Claude Code session cut by a `--max-budget-usd` in your own `agent.args` now blocks its milestone
+  instead of being retried.
+
+### Security
+
+- `~/.milestoner/panel.json`, which holds the panel key, is readable by its owner alone on macOS and
+  Linux. Other accounts on the machine could read it.
+
 ## [0.11.0] - 2026-12-16
 
 The evidence gate checks a `done` claim instead of only its shape (D-041), and the liveness scan no
