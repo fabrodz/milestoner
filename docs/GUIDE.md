@@ -46,7 +46,7 @@ You split the work into milestones and hand-write a spec for each one. `mileston
 
 The value is in step 4, and in what happens when a session dies for reasons that have nothing to do
 with the work. The engine never trusts an exit code, never trusts a "done" without evidence, and
-never spends a retry on a usage limit.
+never spends a retry on a usage limit or an API outage.
 
 Put differently: milestoner does not think for you, it verifies for you. Your work moves to the
 front of the run - the design, the split, the criteria - and the engine spends the hours holding
@@ -58,21 +58,24 @@ dead runner, escalate a real block.
 
 ```mermaid
 flowchart TD
-  A[milestoner run] --> B{next milestone<br/>not done?}
-  B -- none left --> Z[run complete, exit 0]
-  B -- blocked --> Y[print diagnosis, exit 2]
-  B -- pending --> C[launch fresh agent session]
-  C --> D[session exits]
-  D --> E{wrote result.json?<br/>ran long enough?}
-  E -- no, died fast --> F[infra failure:<br/>wait, attempt NOT consumed]
+  A[milestoner run] --> L{lint finds errors?}
+  L -- yes --> X[refuse to start, exit 1]
+  L -- no --> B{next milestone?}
+  B -- all done --> Z[run complete, exit 0]
+  B -- blocked --> Y[print the diagnosis, exit 2]
+  B -- pending --> C[launch a fresh agent session]
+  C --> E{how did it end?}
+  E -- "usage limit, API outage, crash" --> F[wait, no attempt charged]
   F --> B
-  E -- yes --> G[grade result.json]
-  G -- done + evidence --> H[status = done]
-  G -- done, no evidence --> I[incomplete: attempt++, retry]
-  G -- blocked + diagnosis --> Y
-  G -- no result / bad result --> I
-  I --> B
+  E -- claims done --> G{evidence, tag and<br/>verify.command hold?}
+  G -- yes --> H[status = done]
   H --> B
+  E -- "no result, or incomplete" --> I[charge the attempt]
+  G -- no --> I
+  I --> K{attempts left?}
+  K -- yes --> B
+  K -- no --> Y
+  E -- says blocked --> Y
 ```
 
 ## When to use it, and when not to
@@ -160,7 +163,11 @@ What actually reduces the risk:
 
 ## The mental model
 
-Seven rules explain almost every behaviour you will see.
+Seven rules explain almost every behaviour you will see. The picture first:
+
+<p align="center">
+  <img src="assets/run-loop.svg" alt="The run loop: the engine launches one fresh agent session per milestone, the session writes result.json, the engine grades it into done, incomplete or blocked, while the supervisor watches" width="900">
+</p>
 
 **1. One fresh session per milestone.** No long context, no drift, no "as we discussed earlier". The
 session starts blank and reads its way in: protocol, then state, then its milestone prompt.
@@ -169,16 +176,18 @@ session starts blank and reads its way in: protocol, then state, then its milest
 `state.json`; the session owns `execution-log.md`, `decisions.md` and one drop box, `result.json`.
 The session is explicitly told not to edit `state.json`.
 
-**3. Evidence is a gate.** `"status": "done"` with an empty `evidence` array is downgraded to
-incomplete and retried. One evidence line per acceptance criterion, each pointing at something
-written down: a test count, a log path, a screenshot, a commit hash.
+**3. Evidence is a gate.** A `done` needs one evidence line per acceptance criterion, each pointing at
+something written down: a test count, a log path, a screenshot, a commit hash. The engine also checks
+the milestone's git tag and runs your `verify.command`. A claim that fails any of the three is
+downgraded to incomplete and retried.
 
 **4. Blocked is a handoff, not a failure.** To block, a session must write a diagnosis: the exact
 symptom, everything it tried, and the single clearest action for you. `milestoner status` prints that
 diagnosis; `milestoner unblock <id>` puts the milestone back in play once you have fixed the cause.
 
 **5. Infrastructure is not failure.** A session that dies in 20 seconds with an empty transcript hit
-a usage limit, an auth prompt or a network error. That does not consume an attempt. If the agent
+a usage limit, an auth prompt or a network error. One that ends on an API outage two hours in did not
+fail the milestone either. Neither consumes an attempt. If the agent
 announced a reset time, the engine waits until then instead of guessing.
 
 **6. Liveness comes from side signals.** The engine watches the paths you list in `liveness`: source
@@ -286,10 +295,11 @@ milestoner run
 ```
 == M01 - Cart schema + migration  (attempt 1/3)
    prompt     .milestoner/prompts/M01.md
-   transcript .milestoner/logs/M01-20260818-2312.log
+   transcript .milestoner/logs/M01-20260818-231204-881.log
      M01 running 1m, newest signal 12s old (src/db/schema.ts)
      M01 running 2m, newest signal 4s old (src/db/migrations/0007_cart.sql)
    session ended (exit 0, 8m, 41233 B transcript)
+   cost       $1.84 (estimate), run $1.84
 ++ M01 DONE - 3 evidence line(s)
 == M02 - Cart API endpoints  (attempt 1/3)
 ...
@@ -675,8 +685,8 @@ terminal cannot end it behind the runner's back and the first Ctrl-C means what 
 one signals that group and everything the session started. See
 [D-026](DECISIONS.md#d-026---the-agent-session-gets-its-own-process-group-and-the-kill-escalates-2026-08-20).
 
-Exit code: `0` complete or stopped, `2` blocked or out of `budget.runUsd`, `1` on error, a lint refusal, or after too many
-consecutive infrastructure failures.
+Exit code: `0` complete or stopped, `2` blocked or out of `budget.runUsd`, `1` on error, a lint
+refusal, or after too many consecutive infrastructure failures.
 
 #### Watching it in a browser: the machine panel, by default
 
@@ -764,7 +774,7 @@ milestoner status >/dev/null || notify-send "milestoner needs you"
         "endedAt": "2026-08-18T23:20:41.223Z",
         "seconds": 517,
         "exitCode": 0,
-        "transcript": ".milestoner/logs/M01-20260818-2312.log",
+        "transcript": ".milestoner/logs/M01-20260818-231204-881.log",
         "outcome": "done"
       }
     }
@@ -776,7 +786,7 @@ milestoner status >/dev/null || notify-send "milestoner needs you"
     "attempt": 1,
     "sessionStartedAt": "2026-08-18T23:42:02.110Z",
     "agentPid": 24512,
-    "transcript": ".milestoner/logs/M03-20260818-2342.log",
+    "transcript": ".milestoner/logs/M03-20260818-234202-110.log",
     "lastEvent": "running 34m",
     "lastEventAt": "2026-08-19T00:16:04.884Z",
     "runnerAlive": true,
@@ -876,8 +886,7 @@ project back.
 `--json` prints the same listing with `registry`, `runs` and `pruned` arrays, for a script or a
 status bar.
 
-There is still no *panel* across runs. `serve` shows the directory it was started in; use `runs` to
-find the one you want and start a panel there.
+For the same view in a browser, across every run, see [the machine panel](#the-machine-panel---all).
 
 ### milestoner unblock
 
@@ -1375,7 +1384,9 @@ touches project code. Fails with an explanation when no adapter is configured. S
     "maxRetries": 30,
     "usageLimitWaitSeconds": 600,
     "genericWaitSeconds": 60,
-    "usageLimitPatterns": ["session limit", "usage limit", "rate limit", "429"]
+    "usageLimitPatterns": ["session limit", "usage limit", "rate limit", "429"],
+    "infraFailurePatterns": ["stream disconnected", "connection refused", "econnrefused",
+                             "authentication failed", "not logged in"]
   },
   "session": { "idleMinutes": 60, "maxMinutes": null },
   "liveness": [],
@@ -1397,6 +1408,7 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `agent.model` | `null` | Pin a model for the whole run. |
 | `agent.budgetArgs` | `["--max-budget-usd", "{{budget}}"]` for `claude`, none otherwise | Appended only when a spend cap applies. An agent without it cannot be cut mid-session. |
 | `agent.env` | `{}` | Extra environment variables for the session process. |
+| `fallbackAgents` | `[]` | Agents to switch to when the one in use is unavailable. See [Falling back to a second agent](#falling-back-to-a-second-agent). |
 | `models` | `{}` | Model per milestone id, e.g. `{"M03": "opus"}`. Overrides `agent.model` for that milestone only. |
 | `infra.deathSeconds` | `90` | A session shorter than this **and** with no `result.json` is a candidate infrastructure failure. |
 | `infra.tinyTranscriptBytes` | `500` | Below this transcript size, a fast death is classified `instant-death`. |
@@ -1404,7 +1416,8 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `infra.maxRetries` | `30` | Consecutive infrastructure retries before the runner gives up (exit 1). |
 | `infra.usageLimitWaitSeconds` | `600` | Wait when a usage limit was detected but no reset time could be parsed. |
 | `infra.genericWaitSeconds` | `60` | Wait after an `instant-death`, a `crash`, an `agent-failure` or an `api-error`. Doubles with each consecutive failure, up to 15 minutes. |
-| `infra.usageLimitPatterns` | see above | Case-insensitive substrings searched in the last 4 KB of the transcript. Add your provider's wording here. |
+| `infra.usageLimitPatterns` | see above | Case-insensitive substrings searched in the last 20 KB of the transcript. Add your provider's wording here. |
+| `infra.infraFailurePatterns` | see above | The same search, for failures that are not a usage limit. See [When the agent narrates its own failures](#when-the-agent-narrates-its-own-failures). |
 | `session.idleMinutes` | `60` | Minutes with no transcript output and no change under `liveness` before the engine ends the session. The attempt is consumed and the next session is told why. Raise it if one silent step, a long build or test suite, can take longer. `null` turns it off. |
 | `session.maxMinutes` | `null` | Minutes a session may run at all. Off by default. |
 | `liveness` | `[]` | Paths, relative to the project root, whose mtime proves work is happening. Directories are scanned recursively. |
@@ -1481,8 +1494,9 @@ list applies to what the scan finds inside a watched path, never to the watched 
 
 `agent.command` plus `agent.args` is the whole integration surface. The engine spawns that command
 line, captures stdout and stderr into the transcript, waits for it to exit, and then reads
-`.milestoner/result.json`. It never parses the agent's output, never looks at the exit code for a
-verdict, and knows no agent by name.
+`.milestoner/result.json`. The verdict never comes from the agent's output or its exit code. The
+output is read for two other things: signs of an infrastructure failure, and the cost the agent
+reports.
 
 An agent qualifies if it can:
 
@@ -1606,14 +1620,14 @@ the logs and the report; it defaults to the command. Each entry also keeps its o
 `--model` nor the per-milestone [`models` map](#configuration-reference) reaches a fallback, because
 `opus` means nothing to Codex.
 
-**What triggers it.** Only an infrastructure verdict: a usage limit, an `agent-failure` pattern, or
-an instant death with a tiny transcript. The same three cases that already refuse to consume an
-attempt. A milestone that comes back `incomplete` or `blocked` is a statement about the *work*, and
+**What triggers it.** Only [an infrastructure verdict](#infrastructure-failures): a usage limit, an
+API error, an `agent-failure` pattern, an instant death or a crash. The same cases that already refuse
+to consume an attempt. A milestone that comes back `incomplete` or `blocked` is a statement about the *work*, and
 the attempt budget is what handles that; changing who does the work at that point would turn a
 quality signal into a rotation.
 
 **What happens.** The failing agent is benched for the cooldown the failure implies - the seconds
-until the announced reset for a usage limit, `genericWaitSeconds` otherwise - and the next agent
+until the announced reset for a usage limit, `genericWaitSeconds` and its backoff otherwise - and the next agent
 that is free right now takes over with no sleep at all. That is the entire point: waiting three
 hours for a quota while a second authenticated agent sits idle is the case this exists for.
 
@@ -1700,6 +1714,10 @@ What the engine does with it:
 | No `result.json`, session ran long enough | incomplete, "no result.json written" | yes | `pending` (retry) |
 | No `result.json`, session died fast | infrastructure failure | **no** | `pending`, after a wait |
 | No `result.json`, next-to-empty transcript, any duration | infrastructure failure (`crash`) | **no** | `pending`, after a wait |
+| No `result.json`, session closed on an API error the work did not cause | infrastructure failure (`api-error`) | **no** | `pending`, after a wait |
+| No `result.json`, ended by the engine at `session.idleMinutes` or `session.maxMinutes` | incomplete | yes | `pending` (retry), or `blocked` if out of attempts |
+| No `result.json`, cut at `budget.sessionUsd` | blocked, with a diagnosis the engine writes | yes | `blocked` |
+| No `result.json`, cut by what was left of `budget.runUsd` | the run stops, exit `2` | **no** | `pending` |
 | Session killed by `milestoner kill` | incomplete | yes, always | `pending` (retry) |
 
 The three checks on a `done` run in that order, cheapest first, and the first one that fails ends
@@ -1740,7 +1758,7 @@ against a usage limit.
 A session is classified as an infrastructure failure when it was not killed by `milestoner kill`,
 it wrote no `result.json`, and one of these shapes matches:
 
-1. it lasted less than `infra.deathSeconds` (90s) and the last 4 KB of transcript matches one of
+1. it lasted less than `infra.deathSeconds` (90s) and the last 20 KB of transcript matches one of
    `infra.usageLimitPatterns` or `infra.infraFailurePatterns`, or
 2. it lasted less than `infra.deathSeconds` and the transcript is smaller than
    `infra.tinyTranscriptBytes` (500 B) - an `instant-death`, or
@@ -1859,7 +1877,7 @@ reasons in [The pulse](#the-pulse-is-this-run-alive) - it is the diagnosis, not 
 | 2 | A liveness signal younger than 15 minutes, nothing blocked | Report only. Do not intervene. |
 | 3 | A watched signal frozen past its normal cadence and no fresher one | `milestoner attend`, then re-check next cycle. Cannot fire without an adapter. |
 | 4 | An agent process exists but every signal is older than 25 minutes | `milestoner kill --reason "..."`. Twice on the same milestone means escalate instead. |
-| 5 | The last run-log entry is `infra:usage-limit` and the runner is alive | Do nothing. The engine is already waiting and not consuming attempts. |
+| 5 | The last run-log entry is `infra:usage-limit` or `infra:api-error`, or the pulse says `verifying`, and the runner is alive | Do nothing. The engine is already waiting and not consuming attempts. |
 | 6 | Work remains, nothing blocked, no runner process | Relaunch `milestoner run`. Two failed relaunches in a row means escalate. |
 | 7 | A milestone is `blocked` | Quote the diagnosis verbatim and stop. No auto-fix, no unblock. |
 | 8 | Anything it cannot explain | Touch nothing, describe precisely, escalate. |
@@ -2186,11 +2204,10 @@ grep killed .milestoner/run-log.md
 
 ## FAQ
 
-**Can I add milestones mid-run?** Yes. Append an entry to `state.json` and create its prompt file while
-the runner is stopped. The runner reloads the state file every iteration, but editing it under a live
-runner risks losing a write.
+**Can I add milestones mid-run?** Yes, with [`milestoner add`](#milestoner-add) or from the panel. Write
+its prompt before the runner reaches it.
 
-**Can two runs share a project directory?** Not in v0.6: the paths under `.milestoner/` are fixed. Use
+**Can two runs share a project directory?** No: the paths under `.milestoner/` are fixed. Use
 separate working copies.
 
 **Does it need git?** No, but the default protocol assumes it and tags every green milestone. Without
@@ -2214,8 +2231,8 @@ engine puts the file back when the session ends: a milestone marked `done` by ha
 survives is what you may do from outside while a session runs, adding a milestone or unblocking one.
 The run log records `state-restored` with what was undone.
 
-**Does `done` mean the code is good?** It means the acceptance criteria have written evidence. The
-strength of that guarantee is the quality of your criteria. Review the tags.
+**Does `done` mean the code is good?** It means the acceptance criteria have written evidence and your
+`verify.command` passed. The strength of that guarantee is the quality of both. Review the tags.
 
 ## Limits of v0.12
 
@@ -2244,5 +2261,5 @@ strength of that guarantee is the quality of your criteria. Review the tags.
 - **The supervisor is a loop, not a daemon.** If the Claude session hosting it dies, supervision stops
   until you restart it. A daemon is a later question, and only if the loop proves insufficient.
 
-The roadmap is in [../README.md](../README.md); the reasoning behind each design decision is in
-[DECISIONS.md](DECISIONS.md).
+Open work is in [NEXT.md](NEXT.md), past versions in the [changelog](../CHANGELOG.md), and the
+reasoning behind each design decision in [DECISIONS.md](DECISIONS.md).
