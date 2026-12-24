@@ -372,6 +372,9 @@ a local model through Ollama, the fallback pool - are in
   milestone's tag when the project is a git repository, and a passing `verify.command` when one is
   set; a refused attempt tells the next one why (D-041). The folders the liveness scan skips became
   config, and the example adapters stopped assuming Unity. Done.
+- **v0.12** a run survives the night on its own. An API outage is refunded, a silent session is ended,
+  a process the agent left behind no longer holds the run, and edits to `state.json` are undone
+  (D-042). Spend caps per session and per run, with the estimated cost in the report (D-043). Done.
 
 Validated end to end, by building itself. v0.4 was a four-milestone milestoner run and v0.5 to v0.6
 was a seven-milestone one, every milestone a fresh Claude Code session graded against the evidence it

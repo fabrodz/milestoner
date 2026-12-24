@@ -3,7 +3,7 @@
 Everything you need to plan, launch and babysit an autonomous run. Written for the person who is
 going to leave a coding agent working for ten hours and wants to find something real in the morning.
 
-Applies to **v0.11**: the engine (`init`, `add`, `lint`, `run`, `status`, `unblock`), the active
+Applies to **v0.12**: the engine (`init`, `add`, `lint`, `run`, `status`, `unblock`), the active
 supervisor (`skill install`, `kill`, `attend`, `transcript`), mid-flight steering (`steer`), the
 HTML run report (`report`), the local web panel (`serve`, or `run --serve`), the machine-level run
 registry (`runs`), agent fallback, and the two Claude Code skills (`skill install`). Where a
@@ -30,7 +30,7 @@ behaviour is planned for a later version it says so.
 - [Recipes](#recipes)
 - [Troubleshooting](#troubleshooting)
 - [FAQ](#faq)
-- [Limits of v0.11](#limits-of-v011)
+- [Limits of v0.12](#limits-of-v012)
 
 ## What milestoner actually does
 
@@ -2217,7 +2217,7 @@ The run log records `state-restored` with what was undone.
 **Does `done` mean the code is good?** It means the acceptance criteria have written evidence. The
 strength of that guarantee is the quality of your criteria. Review the tags.
 
-## Limits of v0.11
+## Limits of v0.12
 
 - **One install channel.** npm is the only distribution; the Claude Code skills are written by
   `milestoner skill install` from the installed package. The plugin/marketplace channel v0.4

@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses semantic versioning.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-23
 
 Four ways a night could end early or finish wrong (D-042), and caps on what a run may spend (D-043).
 
