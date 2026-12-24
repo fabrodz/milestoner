@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses semantic versioning.
 
+## [Unreleased]
+
+Four ways a night could end early or finish wrong. See D-042.
+
+### Added
+
+- `session.idleMinutes`, 60 by default: the engine ends a session that has shown no output and no
+  liveness change for that long. A hung session used to hold the run until someone killed it.
+  `session.maxMinutes`, off by default, bounds any session.
+
+### Changed
+
+- The wait after an infrastructure failure doubles with each consecutive one, up to 15 minutes, so
+  `infra.maxRetries` covers hours instead of 30 minutes. Usage limits keep their announced reset.
+- The supervisor skill also waits out `infra:api-error`. Re-run `milestoner skill install --force` to
+  pick this up.
+
+### Fixed
+
+- A session that ended on an API error (5xx, 529 "Overloaded", 408, 429, 401, 403, a lost connection)
+  was charged as failed work, so a short outage could block a milestone. It is refunded now.
+- A process the agent left running with its output open, such as a dev server, held the run until that
+  process ended. The engine now stops waiting five seconds after the agent exits.
+- A session that edited `state.json` could mark other milestones `done` and they never ran. The engine
+  now undoes those edits, and repairs a `state.json` the session broke.
+
 ## [0.11.0] - 2026-12-16
 
 The evidence gate checks a `done` claim instead of only its shape (D-041), and the liveness scan no

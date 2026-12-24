@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { withStateLock } from "./lock.js";
 import { readJson, writeJsonAtomic } from "./util/fs.js";
 import { iso } from "./util/time.js";
@@ -63,6 +64,51 @@ export function updateState(dir: string, statePath: string, mutate: (state: RunS
     mutate(state);
     saveState(statePath, state);
     return state;
+  });
+}
+
+/**
+ * Undo what a session wrote into state.json. The file sits in the tree the agent edits, and a `done`
+ * it typed there would skip a milestone without any of the checks a claim goes through. While a
+ * session runs only two outside changes are legitimate, both the user's: a milestone added, and a
+ * blocked one unblocked. Returns what had to be put back.
+ */
+export function restoreState(dir: string, statePath: string, before: RunState, runningId: string): string[] {
+  return withStateLock(dir, () => {
+    let state: RunState;
+    try {
+      state = loadState(statePath);
+    } catch {
+      saveState(statePath, before);
+      return ["state.json was unreadable"];
+    }
+
+    const undone: string[] = [];
+    const known = new Map(before.milestones.map((m) => [m.id, m]));
+    before.milestones.forEach((was, i) => {
+      const now = findMilestone(state, was.id);
+      if (!now) {
+        state.milestones.splice(i, 0, was);
+        undone.push(`${was.id} was removed`);
+        return;
+      }
+      const unblocked = was.id !== runningId && was.status === "blocked" && now.status === "pending";
+      const kept: Milestone = { ...was, title: now.title, prompt: now.prompt };
+      if (unblocked || isDeepStrictEqual(now, kept)) return;
+      Object.assign(now, kept);
+      undone.push(`${was.id} was edited`);
+    });
+    for (const m of state.milestones) {
+      if (known.has(m.id) || m.status === "pending") continue;
+      m.status = "pending";
+      undone.push(`${m.id} was added as finished`);
+    }
+    if (state.runComplete && !before.runComplete) {
+      state.runComplete = false;
+      undone.push("the run was marked complete");
+    }
+    if (undone.length > 0) saveState(statePath, state);
+    return undone;
   });
 }
 

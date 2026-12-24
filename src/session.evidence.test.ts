@@ -91,6 +91,18 @@ test("a quota that ran out long past the byte cap is still found", () => {
   assert.ok(evidence.bytes >= 64_000, "and the work counted is plainly past anything a threshold asks about");
 });
 
+test("an API failure the work did not cause is reported, whether the status is a number or only in the words", () => {
+  const closing = (over: Record<string, unknown>) => readTranscriptEvidence(write([init(), assistant("working"), result({ is_error: true, ...over })])).apiError;
+  assert.equal(closing({ api_error_status: 529, result: "API Error: 529 Overloaded" }), "API Error: 529 Overloaded");
+  assert.equal(closing({ result: "API Error: 500 Internal server error" }), "API Error: 500 Internal server error");
+  assert.equal(closing({ result: "API Error: Connection error." }), "API Error: Connection error.");
+  assert.equal(closing({ api_error_status: 503, result: "" }), "API error 503");
+
+  assert.equal(closing({ api_error_status: 400, result: "API Error: 400 prompt is too long" }), null, "a bad request is not an outage");
+  assert.equal(closing({ result: "The build failed: connection timed out in test 3" }), null, "the agent talking about a timeout is not the API failing");
+  assert.equal(closing({ is_error: false, api_error_status: 529, result: "API Error: 529" }), null);
+});
+
 test("a transcript that is not there is not evidence of anything", () => {
-  assert.deepEqual(readTranscriptEvidence(join(tmpdir(), "milestoner-nope", "gone.log")), { bytes: 0, text: "", usageLimit: null });
+  assert.deepEqual(readTranscriptEvidence(join(tmpdir(), "milestoner-nope", "gone.log")), { bytes: 0, text: "", usageLimit: null, apiError: null });
 });

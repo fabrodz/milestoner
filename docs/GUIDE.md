@@ -1377,6 +1377,7 @@ touches project code. Fails with an explanation when no adapter is configured. S
     "genericWaitSeconds": 60,
     "usageLimitPatterns": ["session limit", "usage limit", "rate limit", "429"]
   },
+  "session": { "idleMinutes": 60, "maxMinutes": null },
   "liveness": [],
   "livenessIgnore": ["node_modules", "dist", "obj", "bin"],
   "environment": { "attendCommand": null, "attendSeconds": 120 },
@@ -1400,8 +1401,10 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `infra.crashTranscriptBytes` | `100` | Below this transcript size, a session with no `result.json` is classified `crash` at any duration. |
 | `infra.maxRetries` | `30` | Consecutive infrastructure retries before the runner gives up (exit 1). |
 | `infra.usageLimitWaitSeconds` | `600` | Wait when a usage limit was detected but no reset time could be parsed. |
-| `infra.genericWaitSeconds` | `60` | Wait after an `instant-death` or a `crash`. |
+| `infra.genericWaitSeconds` | `60` | Wait after an `instant-death`, a `crash`, an `agent-failure` or an `api-error`. Doubles with each consecutive failure, up to 15 minutes. |
 | `infra.usageLimitPatterns` | see above | Case-insensitive substrings searched in the last 4 KB of the transcript. Add your provider's wording here. |
+| `session.idleMinutes` | `60` | Minutes with no transcript output and no change under `liveness` before the engine ends the session. The attempt is consumed and the next session is told why. Raise it if one silent step, a long build or test suite, can take longer. `null` turns it off. |
+| `session.maxMinutes` | `null` | Minutes a session may run at all. Off by default. |
 | `liveness` | `[]` | Paths, relative to the project root, whose mtime proves work is happening. Directories are scanned recursively. |
 | `livenessIgnore` | `["node_modules", "dist", "obj", "bin"]` | Folder names the scan never enters inside a watched directory, at any depth. Replaces the default list. |
 | `environment.attendCommand` | `null` | Shell command line run by `milestoner attend`, with a `{{seconds}}` placeholder. `null` disables the intervention. |
@@ -1727,7 +1730,11 @@ it wrote no `result.json`, and one of these shapes matches:
    `crash`. An agent that worked for fifteen minutes and then died leaving fifteen bytes did not
    fail the milestone; a transcript that small carries no verdict and no narration, so there is
    nothing to grade and nothing to charge. A session that left a real transcript and no
-   `result.json` is still `incomplete` and still costs the attempt, however it ended.
+   `result.json` is still `incomplete` and still costs the attempt, however it ended, unless
+4. the session closed on an API error that the work did not cause, at **any** duration - an
+   `api-error`. That is a 5xx (529 "Overloaded" included), 408, 429, 401 or 403, or a lost
+   connection, read from Claude Code's closing `result` event. A 400 or 413 is the request being
+   wrong and stays charged.
 
 Then the engine pushes an `infra-failure` entry into the milestone history, puts the milestone back to
 `pending` **without incrementing attempts**, waits, and relaunches.
@@ -1741,6 +1748,8 @@ How long it waits:
 - **Usage limit with no parseable time**: `infra.usageLimitWaitSeconds`, 10 minutes.
 - **Instant death** (auth prompt, network, missing binary) or **crash**: `infra.genericWaitSeconds`,
   60 seconds.
+- **API error**: the same. For everything but a usage limit the wait doubles with each consecutive
+  failure, up to 15 minutes, so the default 30 retries ride out an outage of several hours.
 
 In the terminal:
 
@@ -2183,8 +2192,9 @@ a stall later.
 milestone needs a decision, it stops and asks you.
 
 **What if the agent edits `state.json` anyway?** The kickoff and the protocol both forbid it, and the
-engine reloads and rewrites state around each verdict, so a session's edit is likely to be lost. Treat
-it as a protocol violation and fix the prompt.
+engine puts the file back when the session ends: a milestone marked `done` by hand runs anyway. What
+survives is what you may do from outside while a session runs, adding a milestone or unblocking one.
+The run log records `state-restored` with what was undone.
 
 **Does `done` mean the code is good?** It means the acceptance criteria have written evidence. The
 strength of that guarantee is the quality of your criteria. Review the tags.
@@ -2205,6 +2215,9 @@ strength of that guarantee is the quality of your criteria. Review the tags.
 - **The tag check proves a tag exists, not where it points.** On a retry, the tag a refused attempt
   left behind already satisfies it. Whether the tag names the final commit is still the session's
   word, so look before using one as a rollback point.
+- **A session can still weaken what checks it.** `verify.command` runs in the tree the session edits,
+  so a session that rewrites the test script passes it. Review the diff of the tests, not only of the
+  code.
 - **One run per project directory.** Runs across the machine are listed by
   [`milestoner runs`](#milestoner-runs), which reads a registry at `~/.milestoner/runs.json`, and
   the [machine panel](#the-machine-panel---all) is the view across them in a browser - one panel,
