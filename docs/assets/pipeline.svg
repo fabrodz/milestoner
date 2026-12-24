@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 394" width="1000" height="394" role="img" aria-labelledby="t d">
+  <title id="t">The milestoner pipeline</title>
+  <desc id="d">You write milestone prompts, a protocol and a config. For each milestone the engine launches a fresh agent session, the session writes result.json, and the engine checks the claim. You get tagged work with evidence and a report, or a blocked milestone with a diagnosis.</desc>
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f1f3; }
+    .label { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; fill: #9aa0aa; }
+    .title { font-size: 16px; font-weight: 650; }
+    .sub { font-size: 13px; fill: #a9aeb8; }
+    .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 14.5px; font-weight: 600; }
+    .box { fill: #1b1e24; stroke: #363b45; }
+    .wire { fill: none; stroke: #7d8490; stroke-width: 1.8; }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#7d8490"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#5fd08a"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#f2797b"/></marker><marker id="y" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#f0b75a"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#7fb2ff"/></marker></defs>
+  <rect width="1000" height="394" rx="16" fill="#111317"/>
+  <text x="24" y="42" class="label" text-anchor="start">INPUT: YOU WRITE IT</text>
+  <text x="500" y="42" class="label" text-anchor="middle">PIPELINE: MILESTONER RUNS IT</text>
+  <text x="746" y="42" class="label" text-anchor="start">OUTPUT: YOU REVIEW IT</text>
+  <rect x="24" y="62" width="230" height="104" rx="10" class="box"/>
+  <text x="40" y="92.0" class="mono" text-anchor="start">prompts/M01.md ...</text>
+  <text x="40" y="112.0" class="sub" text-anchor="start">One file per milestone:</text>
+  <text x="40" y="130.0" class="sub" text-anchor="start">goal, tasks and</text>
+  <text x="40" y="148.0" class="sub" text-anchor="start">acceptance criteria</text>
+  <rect x="24" y="182" width="230" height="86" rx="10" class="box"/>
+  <text x="40" y="212.0" class="mono" text-anchor="start">protocol.md</text>
+  <text x="40" y="232.0" class="sub" text-anchor="start">Rules for every session:</text>
+  <text x="40" y="250.0" class="sub" text-anchor="start">tests, git, evidence</text>
+  <rect x="24" y="284" width="230" height="86" rx="10" class="box"/>
+  <text x="40" y="314.0" class="mono" text-anchor="start">config.json</text>
+  <text x="40" y="334.0" class="sub" text-anchor="start">Agent, verify command,</text>
+  <text x="40" y="352.0" class="sub" text-anchor="start">spend caps</text>
+  <rect x="304" y="62" width="392" height="308" rx="14" fill="#15181d" stroke="#363b45"/>
+  <rect x="320" y="84" width="160" height="96" rx="10" class="box"/>
+  <text x="336" y="119.0" class="title" text-anchor="start">1  Pick</text>
+  <text x="336" y="139.0" class="sub" text-anchor="start">the next milestone</text>
+  <text x="336" y="157.0" class="sub" text-anchor="start">that is not done</text>
+  <rect x="520" y="84" width="160" height="96" rx="10" class="box" style="stroke:#7fb2ff"/>
+  <text x="536" y="119.0" class="title" text-anchor="start" style="fill:#7fb2ff">2  Launch</text>
+  <text x="536" y="139.0" class="sub" text-anchor="start">a fresh agent session</text>
+  <text x="536" y="157.0" class="sub" text-anchor="start">with clean context</text>
+  <rect x="520" y="250" width="160" height="96" rx="10" class="box" style="stroke:#7fb2ff"/>
+  <text x="536" y="285.0" class="title" text-anchor="start" style="fill:#7fb2ff">3  Claim</text>
+  <text x="536" y="305.0" class="sub" text-anchor="start">the session writes</text>
+  <text x="536" y="323.0" class="sub" text-anchor="start">result.json</text>
+  <rect x="320" y="250" width="160" height="96" rx="10" class="box"/>
+  <text x="336" y="285.0" class="title" text-anchor="start">4  Check</text>
+  <text x="336" y="305.0" class="sub" text-anchor="start">the engine tests</text>
+  <text x="336" y="323.0" class="sub" text-anchor="start">the claim itself</text>
+  <path d="M480 132H514" class="wire" marker-end="url(#a)"/>
+  <path d="M600 180V244" class="wire" marker-end="url(#a)"/>
+  <path d="M520 298H486" class="wire" marker-end="url(#a)"/>
+  <path d="M400 250V186" class="wire" marker-end="url(#a)"/>
+  <text x="500" y="220" class="sub" text-anchor="middle">one lap per attempt</text>
+  <path d="M254 216H298" class="wire" marker-end="url(#a)"/>
+  <path d="M696 114H740" class="wire" marker-end="url(#g)" style="stroke:#5fd08a"/>
+  <path d="M696 216H740" class="wire" marker-end="url(#g)" style="stroke:#5fd08a"/>
+  <path d="M696 318H740" class="wire" marker-end="url(#r)" style="stroke:#f2797b"/>
+  <rect x="746" y="62" width="230" height="104" rx="10" class="box" style="stroke:#5fd08a"/>
+  <text x="762" y="101.0" class="title" text-anchor="start" style="fill:#5fd08a">Finished work</text>
+  <text x="762" y="121.0" class="sub" text-anchor="start">Code in your repository,</text>
+  <text x="762" y="139.0" class="sub" text-anchor="start">one git tag per milestone</text>
+  <rect x="746" y="182" width="230" height="86" rx="10" class="box" style="stroke:#5fd08a"/>
+  <text x="762" y="212.0" class="title" text-anchor="start" style="fill:#5fd08a">Proof</text>
+  <text x="762" y="232.0" class="sub" text-anchor="start">Evidence per criterion,</text>
+  <text x="762" y="250.0" class="sub" text-anchor="start">plus an HTML report</text>
+  <rect x="746" y="284" width="230" height="86" rx="10" class="box" style="stroke:#f2797b"/>
+  <text x="762" y="314.0" class="title" text-anchor="start" style="fill:#f2797b">Or a clear stop</text>
+  <text x="762" y="334.0" class="sub" text-anchor="start">What broke, what was tried,</text>
+  <text x="762" y="352.0" class="sub" text-anchor="start">what you need to do</text>
+</svg>

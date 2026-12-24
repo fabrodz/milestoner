@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 450" width="1000" height="450" role="img" aria-labelledby="t d">
+  <title id="t">How milestoner grades a session</title>
+  <desc id="d">A claim of done must pass three checks in order: one evidence line per criterion, the milestone git tag, and your verify command. A failed check spends an attempt and retries. A blocked session stops the run. An infrastructure failure is retried for free.</desc>
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f1f3; }
+    .label { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; fill: #9aa0aa; }
+    .title { font-size: 16px; font-weight: 650; }
+    .sub { font-size: 13px; fill: #a9aeb8; }
+    .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace; font-size: 14.5px; font-weight: 600; }
+    .box { fill: #1b1e24; stroke: #363b45; }
+    .wire { fill: none; stroke: #7d8490; stroke-width: 1.8; }
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#7d8490"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#5fd08a"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#f2797b"/></marker><marker id="y" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#f0b75a"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#7fb2ff"/></marker></defs>
+  <rect width="1000" height="450" rx="16" fill="#111317"/>
+  <text x="24" y="42" class="label" text-anchor="start">THE SESSION SAYS &quot;DONE&quot;. THE ENGINE CHECKS, IN THIS ORDER:</text>
+  <rect x="24" y="64" width="130" height="92" rx="10" class="box" style="stroke:#7fb2ff"/>
+  <text x="89.0" y="106.0" class="mono" text-anchor="middle" style="fill:#7fb2ff">result.json</text>
+  <text x="89.0" y="126.0" class="sub" text-anchor="middle">claims done</text>
+  <rect x="194" y="64" width="166" height="92" rx="10" class="box"/>
+  <text x="277.0" y="97.0" class="title" text-anchor="middle">Evidence</text>
+  <text x="277.0" y="117.0" class="sub" text-anchor="middle">a line for every</text>
+  <text x="277.0" y="135.0" class="sub" text-anchor="middle">acceptance criterion</text>
+  <rect x="400" y="64" width="166" height="92" rx="10" class="box"/>
+  <text x="483.0" y="97.0" class="title" text-anchor="middle">Git tag</text>
+  <text x="483.0" y="117.0" class="sub" text-anchor="middle">the milestone&#x27;s tag</text>
+  <text x="483.0" y="135.0" class="sub" text-anchor="middle">exists</text>
+  <rect x="606" y="64" width="166" height="92" rx="10" class="box"/>
+  <text x="689.0" y="97.0" class="title" text-anchor="middle">Your command</text>
+  <text x="689.0" y="117.0" class="sub" text-anchor="middle">verify.command</text>
+  <text x="689.0" y="135.0" class="sub" text-anchor="middle">exits 0</text>
+  <rect x="812" y="64" width="164" height="92" rx="10" class="box" style="stroke:#5fd08a"/>
+  <text x="894.0" y="97.0" class="title" text-anchor="middle" style="fill:#5fd08a">Done</text>
+  <text x="894.0" y="117.0" class="sub" text-anchor="middle">on to the next</text>
+  <text x="894.0" y="135.0" class="sub" text-anchor="middle">milestone</text>
+  <path d="M154 110H188" class="wire" marker-end="url(#a)"/>
+  <path d="M360 110H394" class="wire" marker-end="url(#g)" style="stroke:#5fd08a"/>
+  <path d="M566 110H600" class="wire" marker-end="url(#g)" style="stroke:#5fd08a"/>
+  <path d="M772 110H806" class="wire" marker-end="url(#g)" style="stroke:#5fd08a"/>
+  <path d="M277 156V194" class="wire" marker-end="url(#y)" style="stroke:#f0b75a"/>
+  <path d="M483 156V194" class="wire" marker-end="url(#y)" style="stroke:#f0b75a"/>
+  <path d="M689 156V194" class="wire" marker-end="url(#y)" style="stroke:#f0b75a"/>
+  <rect x="194" y="200" width="578" height="66" rx="10" class="box" style="stroke:#f0b75a"/>
+  <text x="483.0" y="229.0" class="title" text-anchor="middle" style="fill:#f0b75a">Refused: one attempt spent</text>
+  <text x="483.0" y="249.0" class="sub" text-anchor="middle">A new session retries and is told which check failed. Out of attempts: blocked.</text>
+  <text x="24" y="316" class="label" text-anchor="start">WHEN THE SESSION DOES NOT SAY &quot;DONE&quot;:</text>
+  <rect x="24" y="334" width="306" height="92" rx="10" class="box" style="stroke:#f2797b"/>
+  <text x="40" y="367.0" class="title" text-anchor="start" style="fill:#f2797b">It says it is blocked</text>
+  <text x="40" y="387.0" class="sub" text-anchor="start">The run stops with a diagnosis and</text>
+  <text x="40" y="405.0" class="sub" text-anchor="start">waits for you: milestoner unblock</text>
+  <rect x="347" y="334" width="306" height="92" rx="10" class="box" style="stroke:#f0b75a"/>
+  <text x="363" y="367.0" class="title" text-anchor="start" style="fill:#f0b75a">It ends with no result</text>
+  <text x="363" y="387.0" class="sub" text-anchor="start">Counts as incomplete: one attempt</text>
+  <text x="363" y="405.0" class="sub" text-anchor="start">spent, then a new session</text>
+  <rect x="670" y="334" width="306" height="92" rx="10" class="box" style="stroke:#7fb2ff"/>
+  <text x="686" y="367.0" class="title" text-anchor="start" style="fill:#7fb2ff">The infrastructure failed</text>
+  <text x="686" y="387.0" class="sub" text-anchor="start">Usage limit, API outage or crash:</text>
+  <text x="686" y="405.0" class="sub" text-anchor="start">wait and retry, no attempt spent</text>
+</svg>
