@@ -2,7 +2,8 @@ import { appendFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { benchAndRotate, createPool, currentAgent, hasFallbacks } from "./agents.js";
 import { collectLintInput, gatingFindings, lintTotals, renderFindings } from "./commands/lint.js";
-import { buildAgentArgs, resolveModel } from "./config.js";
+import { buildAgentArgs, renderTemplate, resolveModel } from "./config.js";
+import { budgetArgsOf, formatUsd, readSessionCost, runCost, sessionCap } from "./cost.js";
 import { criterionCount, lintRun } from "./lint.js";
 import { registryPath, type Layout } from "./paths.js";
 import { newestSignal, clearPulse, writePulse } from "./pulse.js";
@@ -43,7 +44,7 @@ export interface RunOptions {
   globalPanel?: { cliPath: string; port: number; write: boolean; open: "auto" | "always" | "never" };
 }
 
-export type RunExit = "complete" | "blocked" | "stopped" | "infra-exhausted" | "lint-refused";
+export type RunExit = "complete" | "blocked" | "stopped" | "infra-exhausted" | "lint-refused" | "budget-exhausted";
 
 const MAX_BACKOFF_SECONDS = 900;
 
@@ -178,6 +179,12 @@ export async function run(options: RunOptions): Promise<RunExit> {
     info(`agents: ${pool.slots.map((s) => s.name).join(" -> ")} (fallback on infrastructure failure)`);
   }
 
+  if (config.budget.sessionUsd !== null || config.budget.runUsd !== null) {
+    for (const slot of pool.slots.filter((s) => budgetArgsOf(s.agent).length === 0)) {
+      warn(`budget: ${slot.name} has no "budgetArgs", so nothing can stop one of its sessions at the cap`);
+    }
+  }
+
   let infraRetries = 0;
   const startedAt = iso();
   const registry = registryPath();
@@ -291,6 +298,17 @@ export async function run(options: RunOptions): Promise<RunExit> {
         continue;
       }
 
+      const spent = runCost(state);
+      const { runUsd } = config.budget;
+      if (runUsd !== null && spent.usd >= runUsd) {
+        const detail = `${formatUsd(spent.usd)} spent of ${formatUsd(runUsd)}`;
+        step(`BUDGET REACHED before ${next.id} - ${detail}`);
+        console.log(`  resume with: raise "budget.runUsd" in .milestoner/config.json, then milestoner run`);
+        logEvent(layout, next.id, "budget-exhausted", detail);
+        return "budget-exhausted";
+      }
+      const cap = sessionCap(config.budget, spent.usd);
+
       const attempt = next.attempts + 1;
       const launched = updateState(layout.dir, layout.state, (s) => {
         const m = findMilestone(s, next.id);
@@ -330,6 +348,9 @@ export async function run(options: RunOptions): Promise<RunExit> {
         },
         model,
       );
+      if (cap.usd !== null) {
+        args.push(...budgetArgsOf(active.agent).map((a) => renderTemplate(a, { budget: cap.usd!.toFixed(4) })));
+      }
 
       step(`${next.id} - ${next.title}  (attempt ${attempt}/${maxAttempts})`);
       info(`prompt     ${relative(config.projectRoot, promptFile)}`);
@@ -399,6 +420,8 @@ export async function run(options: RunOptions): Promise<RunExit> {
       }
 
       const rawResult = readResult(layout.result);
+      const cost = readSessionCost(transcript);
+      if (cost.usd !== null) info(`cost       ${formatUsd(cost.usd)} (estimate), run ${formatUsd(spent.usd + cost.usd)}`);
 
       // A supervisor kill is an intervention against work that was going nowhere: it consumes the
       // attempt, even though the session looks like an infrastructure death from the outside.
@@ -411,7 +434,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
 
       // Read only when the verdict can use it: a killed session is not classified, and a
       // stream-json transcript is the whole file in memory.
-      const evidence = killed || outcome.stopped ? null : readTranscriptEvidence(transcript);
+      const evidence = killed || outcome.stopped || cost.hitCap ? null : readTranscriptEvidence(transcript);
       const infra = evidence
         ? classifyInfraFailure(
             {
@@ -448,6 +471,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
             steering: steering?.headline,
             agent: active.name,
             model,
+            costUsd: cost.usd,
           });
         });
         if (infraRetries > config.infra.maxRetries) {
@@ -489,6 +513,26 @@ export async function run(options: RunOptions): Promise<RunExit> {
         verdict = { ...verdict, warnings: [`the engine ended the session because ${outcome.stopped}`, ...verdict.warnings] };
       }
 
+      // Retrying would spend the same cap again to be cut at the same place, so it goes to the user.
+      // A session that wrote its result before the cap has a verdict, and is graded on it as usual.
+      const cut = cost.hitCap && rawResult === null;
+      const runCut = cut && cap.fromRun;
+      if (cut) {
+        const symptom = `the session reached its spend cap${cost.usd === null ? "" : ` at ${formatUsd(cost.usd)}`} before writing a result`;
+        verdict = runCut
+          ? { ...verdict, warnings: [`${symptom}; the cap was what was left of budget.runUsd`] }
+          : {
+              ...verdict,
+              outcome: "blocked",
+              warnings: [symptom],
+              diagnosis: {
+                symptom,
+                tried: [],
+                userAction: `Raise the session cap ("budget.sessionUsd") or split ${next.id}, then run \`milestoner unblock ${next.id}\`. Work it left uncommitted is still in the tree.`,
+              },
+            };
+      }
+
       if (verdict.outcome === "done") {
         // The session is gone and its pid may be recycled: nothing a `kill` could reach now is it.
         agentPid = null;
@@ -521,15 +565,31 @@ export async function run(options: RunOptions): Promise<RunExit> {
         steering: steering?.headline,
         agent: active.name,
         model,
+        costUsd: cost.usd,
       };
 
-      const after = updateState(layout.dir, layout.state, (s) => applyVerdict(s, next.id, record, verdict, maxAttempts));
+      const after = updateState(layout.dir, layout.state, (s) => {
+        applyVerdict(s, next.id, record, verdict, maxAttempts);
+        if (!runCut) return;
+        // The run ran out of money, not the milestone out of chances.
+        const m = findMilestone(s, next.id);
+        if (!m) return;
+        m.attempts = next.attempts;
+        m.status = "pending";
+      });
       logEvent(
         layout,
         next.id,
         verdict.outcome,
         `attempt ${attempt}, ${Math.round(seconds)}s${record.detail ? `, ${record.detail}` : ""}`,
       );
+
+      if (runCut) {
+        step(`BUDGET REACHED during ${next.id} - attempt not charged`);
+        console.log(`  resume with: raise "budget.runUsd" in .milestoner/config.json, then milestoner run`);
+        logEvent(layout, next.id, "budget-exhausted", `${formatUsd(runCost(after).usd)} spent of ${formatUsd(runUsd!)}`);
+        return "budget-exhausted";
+      }
 
       if (verdict.outcome === "done") {
         ok(`${next.id} DONE - ${verdict.evidence.length} evidence line(s)`);

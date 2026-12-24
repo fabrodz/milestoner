@@ -377,7 +377,7 @@ async function main(): Promise<number> {
       serve: serveOptions,
       globalPanel,
     });
-    return outcome === "complete" || outcome === "stopped" ? 0 : outcome === "blocked" ? 2 : 1;
+    return outcome === "complete" || outcome === "stopped" ? 0 : outcome === "blocked" || outcome === "budget-exhausted" ? 2 : 1;
   }
 
   fail(`unknown command "${command}"`);

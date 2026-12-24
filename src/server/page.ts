@@ -316,6 +316,7 @@ function readEvent(ev, detail) {
   if (ev === "interrupted") return ["Interrupted", detail];
   if (ev === "run-complete") return ["Run complete", detail];
   if (ev === "attempts-exhausted") return ["Out of attempts, marked blocked", detail];
+  if (ev === "budget-exhausted") return ["Run budget reached, stopped", detail];
   if (ev === "infra-exhausted") return ["Too many infrastructure failures, gave up", detail];
   if (ev === "infra:usage-limit") return ["Hit a usage limit", detail + " - no attempt was charged"];
   if (ev === "infra:agent-failure") return ["The agent could not run", detail + " - no attempt was charged"];

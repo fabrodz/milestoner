@@ -65,7 +65,8 @@ export async function claimPanel(mine: PanelInfo): Promise<boolean> {
         const probedDead = probed !== null && probed.pid === current.pid && probed.port === current.port && !probedAnswers;
         if (!probedDead) return false;
       }
-      writeJsonAtomic(panelInfoPath(), mine);
+      // It holds the key, and the key runs commands as this user: no other account may read it.
+      writeJsonAtomic(panelInfoPath(), mine, 0o600);
       return true;
     });
   } catch {

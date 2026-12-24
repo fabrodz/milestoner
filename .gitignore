@@ -9,3 +9,5 @@ dist/
 
 # Locally installed skills: `milestoner skill install` writes them for the machine, not the repo.
 .claude/
+.agents/
+skills-lock.json

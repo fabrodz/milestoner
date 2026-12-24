@@ -1134,3 +1134,27 @@ every reader. An added milestone and an unblocked one survive, because a user ma
 
 Not fixed: a session that weakens the tests `verify.command` runs. The command belongs to the tree the
 session is there to edit, and any rule about which files it may touch would refuse correct work.
+
+## D-043 - Spend caps, and a cost that can be unknown (2026-12-23)
+
+One real session spent $63.65, wrote no result, and was graded incomplete. Passing the agent its own
+cap through `agent.args` did not help: the engine read the cut as "no result.json written" and
+retried, so a cap was worth itself times `maxAttempts`.
+
+**A session cut at its cap blocks.** It would be cut at the same place again, and whether to raise the
+cap or split the milestone is the user's call. A result written before the cut is graded as usual.
+
+**The run cap stops the run and charges nothing.** The money ran out, not the milestone's chances. The
+total is summed from the attempt history, so a relaunch cannot reset it. What is left becomes the last
+session's cap, because checking only between sessions would overshoot by a whole one.
+
+**The agent enforces the session cap.** Its price table is its own; an engine copy would go stale. So
+the flag is config, `budgetArgs`, known only for `claude`. An agent without it is warned about at start.
+
+**No figure is "unknown", never zero.** A total that adds a killed session as free is wrong in the
+direction that hurts. Claude's figure is a running total, so the last closing event is the session.
+
+`panel.json` is now written `0600`. It holds the key, the key runs commands as its user, and the default
+mode let every other account on a POSIX machine read it.
+
+Both caps are off by default: the right number depends on the model and the project.

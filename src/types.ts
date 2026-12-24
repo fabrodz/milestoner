@@ -22,6 +22,8 @@ export interface AttemptRecord {
   /** The model resolved for this attempt, whatever the agent - a config string, not one this
    *  engine interprets. Absent means none was passed, so the agent ran on its own default. */
   model?: string | null;
+  /** The agent's own estimate at list price, not a bill. Null or absent when it reported none. */
+  costUsd?: number | null;
 }
 
 export interface Milestone {
@@ -57,6 +59,9 @@ export interface AgentConfig {
   /** Extra args appended only when `model` is set. */
   modelArgs: string[];
   model: string | null;
+  /** Extra args appended only when a spend cap applies, with {{budget}}. Known for `claude`; any
+   *  other agent needs its own, or the cap cannot reach it. */
+  budgetArgs?: string[];
   env: Record<string, string>;
 }
 
@@ -120,6 +125,15 @@ export interface MilestonerConfig {
   livenessIgnore: string[];
   environment: EnvironmentConfig;
   verify: VerifyConfig;
+  budget: BudgetConfig;
+}
+
+/** Spend caps in US dollars, against the cost the agent reports. Null is no cap (D-043). */
+export interface BudgetConfig {
+  /** One session. Reaching it without a result blocks the milestone rather than retrying it. */
+  sessionUsd: number | null;
+  /** Every session in this run's history. Reaching it stops the run with the milestone pending. */
+  runUsd: number | null;
 }
 
 /**

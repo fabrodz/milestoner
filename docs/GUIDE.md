@@ -675,7 +675,7 @@ terminal cannot end it behind the runner's back and the first Ctrl-C means what 
 one signals that group and everything the session started. See
 [D-026](DECISIONS.md#d-026---the-agent-session-gets-its-own-process-group-and-the-kill-escalates-2026-08-20).
 
-Exit code: `0` complete or stopped, `2` blocked, `1` on error, a lint refusal, or after too many
+Exit code: `0` complete or stopped, `2` blocked or out of `budget.runUsd`, `1` on error, a lint refusal, or after too many
 consecutive infrastructure failures.
 
 #### Watching it in a browser: the machine panel, by default
@@ -946,7 +946,7 @@ being emailed to someone who has never heard of milestoner. It contains:
 - **A headline** naming the run's state: not started yet, in progress, blocked at `<id>`, or run
   complete. A run that was scaffolded and never launched says so rather than claiming progress.
 - **Stat tiles**: milestones done, sessions run, total session time, wall clock, infrastructure
-  retries, evidence lines.
+  retries, evidence lines, and the estimated cost, which says how many sessions reported none.
 - **A wall-clock timeline**, one track per milestone, one bar per session, coloured by outcome, with
   each track's session durations on the right, a time axis under the tracks and a scale line naming
   the extent the whole timeline spans. A session whose record carries no end is drawn open-ended and
@@ -1381,7 +1381,8 @@ touches project code. Fails with an explanation when no adapter is configured. S
   "liveness": [],
   "livenessIgnore": ["node_modules", "dist", "obj", "bin"],
   "environment": { "attendCommand": null, "attendSeconds": 120 },
-  "verify": { "command": null, "milestones": {}, "requireTag": true, "timeoutSeconds": 1800 }
+  "verify": { "command": null, "milestones": {}, "requireTag": true, "timeoutSeconds": 1800 },
+  "budget": { "sessionUsd": null, "runUsd": null }
 }
 ```
 
@@ -1394,6 +1395,7 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `agent.args` | see above | Argument template. Placeholders below. |
 | `agent.modelArgs` | `["--model", "{{model}}"]` | Appended only when a model is set, in config or via `--model`. |
 | `agent.model` | `null` | Pin a model for the whole run. |
+| `agent.budgetArgs` | `["--max-budget-usd", "{{budget}}"]` for `claude`, none otherwise | Appended only when a spend cap applies. An agent without it cannot be cut mid-session. |
 | `agent.env` | `{}` | Extra environment variables for the session process. |
 | `models` | `{}` | Model per milestone id, e.g. `{"M03": "opus"}`. Overrides `agent.model` for that milestone only. |
 | `infra.deathSeconds` | `90` | A session shorter than this **and** with no `result.json` is a candidate infrastructure failure. |
@@ -1413,6 +1415,8 @@ touches project code. Fails with an explanation when no adapter is configured. S
 | `verify.milestones` | `{}` | Per milestone id, replaces `verify.command`: `{"M04": "npm run e2e", "M05": null}`. `null` skips the command for that milestone. A key naming no milestone is a `lint` warning. |
 | `verify.requireTag` | `true` | In a git repository, a `done` milestone must have the tag `<run>-<milestoneId>`. Skipped when the project is not in a git work tree. |
 | `verify.timeoutSeconds` | `1800` | How long `verify.command` may run before it and everything it started are killed and the claim refused. |
+| `budget.sessionUsd` | `null` | Spend cap for one session, in US dollars. `null` is no cap. |
+| `budget.runUsd` | `null` | Spend cap for every session in this run's history. `null` is no cap. |
 
 **Placeholders** available in `agent.args`: `{{kickoff}}`, `{{promptFile}}`, `{{milestoneId}}`,
 `{{projectRoot}}`, `{{milestonerDir}}`, `{{model}}`. An unknown placeholder is left untouched so you can
@@ -1440,6 +1444,20 @@ session on. Three rules:
   names are not interchangeable across agents.
 - Names are free text, passed to your agent verbatim through `modelArgs`. The engine knows no model
   by name and cannot tell you a name is wrong; a key naming no milestone is a `lint` warning.
+
+**Capping the spend.** `"budget": { "sessionUsd": 40, "runUsd": 200 }` sets both caps. They count what
+the agent reports as its own cost, which for Claude Code is an estimate at list price: on a
+subscription it is not what you are billed.
+
+- A session cut at `sessionUsd` before writing a result blocks its milestone. A retry would spend the
+  same amount to be cut at the same place. Raise the cap or split the milestone, then `unblock` it.
+- Once `runUsd` is spent the runner launches nothing more and exits `2`, with the milestone still
+  `pending` and no attempt charged. Raise the cap and `milestoner run` resumes. The last session is
+  given only what is left.
+- The agent checks its cap between calls, so a session can end slightly above it.
+- A session that reports no cost adds nothing to the total: another agent, or a session killed before
+  its closing event. The report counts those as unknown. A session you end with a second Ctrl-C leaves
+  no attempt record, so its spend appears nowhere.
 
 **Choosing liveness paths.** Pick things that change *while* work happens, and only then:
 

@@ -34,6 +34,7 @@ export function defaultConfig(run: string, projectRoot: string): MilestonerConfi
     livenessIgnore: ["node_modules", "dist", "obj", "bin"],
     environment: { attendCommand: null, attendSeconds: 120 },
     verify: { command: null, milestones: {}, requireTag: true, timeoutSeconds: 1800 },
+    budget: { sessionUsd: null, runUsd: null },
   };
 }
 
@@ -83,6 +84,14 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
   if (typeof verify.timeoutSeconds !== "number" || !(verify.timeoutSeconds > 0)) {
     throw new Error(`${configPath}: "verify.timeoutSeconds" must be a positive number`);
   }
+  if (raw.budget !== undefined && !isObject(raw.budget)) throw new Error(`${configPath}: "budget" must be an object`);
+  const budget = { ...base.budget, ...raw.budget };
+  for (const key of ["sessionUsd", "runUsd"] as const) {
+    const cap: unknown = budget[key];
+    if (cap !== null && !(typeof cap === "number" && Number.isFinite(cap) && cap > 0)) {
+      throw new Error(`${configPath}: "budget.${key}" must be a positive number of US dollars or null`);
+    }
+  }
   return {
     ...base,
     ...raw,
@@ -97,6 +106,7 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     livenessIgnore,
     environment: { ...base.environment, ...raw.environment },
     verify,
+    budget,
   };
 }
 

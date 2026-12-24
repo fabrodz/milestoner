@@ -149,3 +149,12 @@ test("a verify block that could not run is refused at load, not at the first don
   refuse({ requireTag: "yes" }, /"verify.requireTag" must be true or false/);
   refuse({ timeoutSeconds: 0 }, /"verify.timeoutSeconds" must be a positive number/);
 });
+
+test("budget defaults to no cap, and one that could never bind is refused at load", () => {
+  const base = { run: "b", agent: { command: "claude" }, infra: {} };
+  const merge = (budget?: unknown) => mergeConfig({ ...base, budget } as never, "config.json", "/p").budget;
+  assert.deepEqual(merge(), { sessionUsd: null, runUsd: null });
+  assert.deepEqual(merge({ runUsd: 50 }), { sessionUsd: null, runUsd: 50 });
+  assert.throws(() => merge(40), /"budget" must be an object/);
+  for (const bad of [0, -1, "40"]) assert.throws(() => merge({ sessionUsd: bad }), /"budget.sessionUsd" must be a positive number/);
+});

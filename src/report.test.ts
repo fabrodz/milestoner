@@ -226,3 +226,17 @@ test("the attempt budget comes from the config, not from what happened to be spe
   assert.ok(!html.includes("/2 attempts"), "the highest attempt count observed in the run is not the budget");
   assert.ok(html.includes("2 sessions"), "the session count is what says how many times the agent actually ran");
 });
+
+test("the report totals what is known and says how many sessions reported nothing", () => {
+  const attempt = (costUsd?: number | null) => ({
+    attempt: 1, startedAt: "2026-08-18T20:00:00.000Z", endedAt: "2026-08-18T20:20:00.000Z", seconds: 1200, exitCode: 0, transcript: "t", outcome: "done", costUsd,
+  });
+  const render = (history: unknown[]) =>
+    buildReport({
+      state: normalizeState({ run: "c", milestones: [{ id: "M01", title: "t", status: "done", history }] }),
+      maxAttempts: 3, runLog: [], supervisorLog: [], generatedAt: new Date(0),
+    });
+  assert.match(render([attempt(1.5), attempt(2)]), /<div class="v">\$3\.50<\/div><div class="k">estimated cost/);
+  assert.match(render([attempt(1.5), attempt(null)]), /\$1\.50 \+ 1 unknown/);
+  assert.match(render([attempt()]), /<div class="v">no data<\/div><div class="k">estimated cost/);
+});
