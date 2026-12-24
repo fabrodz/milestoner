@@ -186,6 +186,8 @@ details.ref pre{max-height:none}
             <tr><td><code>infra.deathSeconds</code></td><td>90</td><td>A session shorter than this, with no result.json, is a candidate infrastructure failure, not a graded attempt.</td></tr>
             <tr><td><code>infra.maxRetries</code></td><td>30</td><td>Consecutive infrastructure retries before the runner gives up.</td></tr>
             <tr><td><code>infra.usageLimitPatterns</code></td><td>see config</td><td>Case-insensitive substrings searched in the transcript to detect a usage limit, refunding the attempt.</td></tr>
+            <tr><td><code>session.idleMinutes</code></td><td>60</td><td>Minutes with no output and no liveness change before the engine ends a session. Consumes the attempt. Null turns it off.</td></tr>
+            <tr><td><code>session.maxMinutes</code></td><td>null</td><td>Minutes a session may run at all.</td></tr>
             <tr><td><code>liveness</code></td><td>[]</td><td>Paths, relative to the project root, whose mtime proves work is happening. Never the transcript itself.</td></tr>
             <tr><td><code>livenessIgnore</code></td><td><code>["node_modules","dist","obj","bin"]</code></td><td>Folder names skipped inside a watched directory, at any depth. Replaces the default list; dot-entries are always skipped.</td></tr>
             <tr><td><code>environment.attendCommand</code></td><td>null</td><td>Shell command run by <code>milestoner attend</code>, with a <code>{{seconds}}</code> placeholder. Null disables it.</td></tr>

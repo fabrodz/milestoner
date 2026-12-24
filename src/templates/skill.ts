@@ -99,9 +99,9 @@ incomplete, consumes one attempt and relaunches with a fresh context. Do not kil
 **If the same milestone hangs twice, stop intervening and escalate** with everything you observed:
 two kills on one milestone means the milestone, not the session, is the problem.
 
-**5. Waiting out a usage limit** (the run log's last entry is \`infra:usage-limit\` and the runner is
-alive)
-Do nothing. The engine is already waiting for the announced reset and is not consuming attempts.
+**5. Waiting out infrastructure** (the run log's last entry is \`infra:usage-limit\` or
+\`infra:api-error\` and the runner is alive)
+Do nothing. The engine is already waiting and is not consuming attempts.
 Report the wait and when it ends. Relaunching early only burns the next window.
 The same holds while \`status --json\` shows the pulse's last event as \`verifying\`: the session has
 ended and the engine is running the project's verify command against its \`done\` claim. There is no

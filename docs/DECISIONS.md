@@ -1108,6 +1108,33 @@ at one: a wrong guess fails every milestone of a run that was working, and the r
 question only the user can answer. Making the checks the supervisor's job: it wakes every ten
 minutes, runs on a different budget, and is not there for a run started without it.
 
+## D-042 - A run survives the night on its own (2026-12-23)
+
+A fake agent acting out seven overnight failures found five the engine handled badly. Four are fixed.
+
+**An API outage is refunded at any duration.** The text patterns sit behind `deathSeconds` and did not
+name a 529, so three quick failures blocked the milestone. The closing `result` event states the
+failure, so it is read there, like a reported quota (D-040). 400 and 413 stay charged: they are the
+request being wrong, and refunding them would repeat it thirty times. The wait doubles to 15 minutes
+because thirty one-minute retries covered only half an hour.
+
+**The engine ends a silent session itself.** That was the supervisor's rule 4, and a run started
+without a supervisor had nobody. Output counts here although it is not a liveness signal: D-040 keeps
+the transcript out because it ticks over for a stuck agent, and this limit only asks whether anything
+moves at all. An agent that has printed nothing and has no watched paths is never judged, since it
+looks the same working as hung. Time is summed in steps, so a suspended laptop does not wake up to a
+killed session. The attempt is consumed, as for `milestoner kill`.
+
+**The agent's exit ends the session, not its pipes closing.** What it left behind is reported and left
+alone: it may be a dev server the next milestone wants.
+
+**state.json is put back after each session.** Comparing with a snapshot was chosen over making the
+file read-only, which an agent with a shell undoes, and over moving it out of the tree, which breaks
+every reader. An added milestone and an unblocked one survive, because a user may do both mid-session.
+
+Not fixed: a session that weakens the tests `verify.command` runs. The command belongs to the tree the
+session is there to edit, and any rule about which files it may touch would refuse correct work.
+
 ## D-043 - Spend caps, and a cost that can be unknown (2026-12-23)
 
 One real session spent $63.65, wrote no result, and was graded incomplete. Passing the agent its own

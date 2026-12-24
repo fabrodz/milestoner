@@ -13,7 +13,7 @@ import { classifyInfraFailure, readTranscriptEvidence, runSession } from "./sess
 import { ensureGlobalPanel, openPanel, panelUrl } from "./server/global.js";
 import { projectScope, startRunPanel, type PanelHandle } from "./server/panel.js";
 import { readSteering, type Steering } from "./steering.js";
-import { findMilestone, loadState, nextMilestone, updateState } from "./state.js";
+import { findMilestone, loadState, nextMilestone, normalizeState, restoreState, updateState } from "./state.js";
 import type { AttemptRecord, KillMarker, Milestone, MilestonerConfig, RunState } from "./types.js";
 import { confirmDone } from "./verify.js";
 import { ensureDir, readJsonIfExists, readTextIfExists, removeIfExists } from "./util/fs.js";
@@ -46,11 +46,22 @@ export interface RunOptions {
 
 export type RunExit = "complete" | "blocked" | "stopped" | "infra-exhausted" | "lint-refused" | "budget-exhausted";
 
+const MAX_BACKOFF_SECONDS = 900;
+
+/** Doubling, so maxRetries covers an outage of hours instead of its first half hour. A usage limit
+ *  names its own wait. */
+function infraWait(reason: string, waitSeconds: number, failures: number): number {
+  if (reason === "usage-limit") return waitSeconds;
+  return Math.max(waitSeconds, Math.min(MAX_BACKOFF_SECONDS, waitSeconds * 2 ** (failures - 1)));
+}
+
 function fileStamp(d = new Date()): string {
   // Milliseconds included: two sessions of one milestone in the same second would otherwise
   // share a transcript path, and the stream appends rather than truncates.
   return d.toISOString().replace(/[-:]/g, "").replace("T", "-").replace(".", "-").slice(0, 19);
 }
+
+const minutesToMs = (minutes: number | null) => (minutes === null ? null : minutes * 60_000);
 
 function logEvent(layout: Layout, milestoneId: string, event: string, detail: string): void {
   ensureDir(layout.dir);
@@ -299,12 +310,14 @@ export async function run(options: RunOptions): Promise<RunExit> {
       const cap = sessionCap(config.budget, spent.usd);
 
       const attempt = next.attempts + 1;
-      updateState(layout.dir, layout.state, (s) => {
+      const launched = updateState(layout.dir, layout.state, (s) => {
         const m = findMilestone(s, next.id);
         if (!m) return;
         m.status = "in_progress";
         m.startedAt = m.startedAt ?? iso();
       });
+      // Through JSON once, so it compares equal to the file it is checked against after the session.
+      const before = normalizeState(JSON.parse(JSON.stringify(launched)) as Record<string, unknown>);
 
       // A leftover drop box from an interrupted session would be graded as this attempt's result.
       removeIfExists(layout.result);
@@ -361,6 +374,14 @@ export async function run(options: RunOptions): Promise<RunExit> {
         env: active.agent.env,
         transcript,
         signal,
+        limits: {
+          idleMs: minutesToMs(config.session.idleMinutes),
+          maxMs: minutesToMs(config.session.maxMinutes),
+          signal: () => {
+            const live = newestSignal(config);
+            return live ? `${live.path}@${live.mtime.getTime()}` : null;
+          },
+        },
         onSpawn: (pid) => {
           agentPid = pid ?? null;
           pulse(next, attempt, sessionStartedAt, "session-launched");
@@ -373,6 +394,12 @@ export async function run(options: RunOptions): Promise<RunExit> {
         },
       });
 
+      const undone = restoreState(layout.dir, layout.state, before, next.id);
+      if (undone.length > 0) {
+        warn(`the session changed state.json, which the engine owns - put back: ${undone.join(", ")}`);
+        logEvent(layout, next.id, "state-restored", undone.join(", "));
+      }
+
       // Only a hard stop skips grading: a session that ran to the end has a verdict worth keeping.
       if (signal.aborted) {
         warn("killed - leaving the milestone in_progress");
@@ -382,6 +409,15 @@ export async function run(options: RunOptions): Promise<RunExit> {
 
       const seconds = outcome.ms / 1000;
       info(`session ended (exit ${outcome.exitCode ?? outcome.signal}, ${humanDuration(outcome.ms)}, ${outcome.bytes} B transcript)`);
+
+      if (outcome.stopped) {
+        warn(`the engine ended the session: ${outcome.stopped}`);
+        logEvent(layout, next.id, "session-stopped", outcome.stopped);
+      }
+      if (outcome.leftover) {
+        warn("the agent exited but left a process running that still held its output - not waiting for it");
+        logEvent(layout, next.id, "leftover-process", "the agent exited, something it started did not");
+      }
 
       const rawResult = readResult(layout.result);
       const cost = readSessionCost(transcript);
@@ -398,7 +434,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
 
       // Read only when the verdict can use it: a killed session is not classified, and a
       // stream-json transcript is the whole file in memory.
-      const evidence = killed || cost.hitCap ? null : readTranscriptEvidence(transcript);
+      const evidence = killed || outcome.stopped || cost.hitCap ? null : readTranscriptEvidence(transcript);
       const infra = evidence
         ? classifyInfraFailure(
             {
@@ -406,6 +442,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
               bytes: outcome.bytes,
               workBytes: evidence.bytes,
               usageLimit: evidence.usageLimit,
+              apiError: evidence.apiError,
               text: evidence.text,
               wroteResult: rawResult !== null,
             },
@@ -446,7 +483,7 @@ export async function run(options: RunOptions): Promise<RunExit> {
 
         // The failing agent is benched for as long as the failure says it is unusable - until the
         // announced reset for a usage limit - and the run continues on whoever is free.
-        const rotation = benchAndRotate(pool, infra.waitSeconds);
+        const rotation = benchAndRotate(pool, infraWait(infra.reason, infra.waitSeconds, infraRetries));
         logEvent(
           layout,
           next.id,
@@ -472,6 +509,9 @@ export async function run(options: RunOptions): Promise<RunExit> {
       infraRetries = 0;
 
       let verdict = gradeResult(rawResult, next.id, criteria);
+      if (outcome.stopped && !rawResult) {
+        verdict = { ...verdict, warnings: [`the engine ended the session because ${outcome.stopped}`, ...verdict.warnings] };
+      }
 
       // Retrying would spend the same cap again to be cut at the same place, so it goes to the user.
       // A session that wrote its result before the cap has a verdict, and is graded on it as usual.

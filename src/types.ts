@@ -88,6 +88,15 @@ export interface InfraConfig {
   infraFailurePatterns: string[];
 }
 
+/** When the engine ends a session itself. Null turns a limit off. Time the machine spent asleep does
+ *  not count, so a laptop that suspends does not wake up to a killed session. */
+export interface SessionLimits {
+  /** Minutes with no transcript output and no change under `liveness`. */
+  idleMinutes: number | null;
+  /** Minutes a session may run at all. */
+  maxMinutes: number | null;
+}
+
 export interface MilestonerConfig {
   run: string;
   projectRoot: string;
@@ -107,6 +116,7 @@ export interface MilestonerConfig {
    */
   models: Record<string, string>;
   infra: InfraConfig;
+  session: SessionLimits;
   /** Paths (relative to projectRoot) whose mtime proves the run is alive. The transcript is never
    *  one: it streams (D-040), but it streams for a stuck agent too. */
   liveness: string[];

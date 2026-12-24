@@ -90,6 +90,17 @@ test("livenessIgnore replaces the default list, and refuses anything that is not
   }
 });
 
+test("session limits default to an idle hour, take null as off, and refuse anything else", () => {
+  const raw = { run: "r", agent: defaultConfig("r", "/p").agent, infra: defaultConfig("r", "/p").infra };
+  const merged = (session?: unknown) => mergeConfig({ ...raw, session } as Partial<MilestonerConfig>, "config.json", "/p").session;
+
+  assert.deepEqual(merged(), { idleMinutes: 60, maxMinutes: null });
+  assert.deepEqual(merged({ idleMinutes: null, maxMinutes: 240 }), { idleMinutes: null, maxMinutes: 240 });
+  for (const bad of [5, { idleMinutes: 0 }, { maxMinutes: "60" }, { idleMinutes: -1 }]) {
+    assert.throws(() => merged(bad), /"session/, JSON.stringify(bad));
+  }
+});
+
 test("a config without the required fields is rejected", () => {
   const file = join(mkdtempSync(join(tmpdir(), "milestoner-")), "config.json");
   writeFileSync(file, JSON.stringify({ run: "no-agent" }));

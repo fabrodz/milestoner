@@ -29,6 +29,7 @@ export function defaultConfig(run: string, projectRoot: string): MilestonerConfi
       usageLimitPatterns: ["session limit", "usage limit", "rate limit", "429"],
       infraFailurePatterns: ["stream disconnected", "connection refused", "econnrefused", "authentication failed", "not logged in"],
     },
+    session: { idleMinutes: 60, maxMinutes: null },
     liveness: [],
     livenessIgnore: ["node_modules", "dist", "obj", "bin"],
     environment: { attendCommand: null, attendSeconds: 120 },
@@ -61,6 +62,14 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     throw new Error(`${configPath}: "livenessIgnore" must be a list of folder names, not paths`);
   }
   const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (raw.session !== undefined && !isObject(raw.session)) throw new Error(`${configPath}: "session" must be an object`);
+  const session = { ...base.session, ...raw.session };
+  for (const key of ["idleMinutes", "maxMinutes"] as const) {
+    const minutes: unknown = session[key];
+    if (minutes !== null && (typeof minutes !== "number" || !(minutes > 0))) {
+      throw new Error(`${configPath}: "session.${key}" must be a positive number or null`);
+    }
+  }
   if (raw.verify !== undefined && !isObject(raw.verify)) throw new Error(`${configPath}: "verify" must be an object`);
   if (raw.verify?.milestones !== undefined && !isObject(raw.verify.milestones)) {
     throw new Error(`${configPath}: "verify.milestones" must be an object of milestone id to command`);
@@ -92,6 +101,7 @@ export function mergeConfig(raw: Partial<MilestonerConfig>, configPath: string, 
     fallbackAgents: (raw.fallbackAgents ?? []).map((a) => ({ ...base.agent, ...a })),
     models: { ...base.models, ...raw.models },
     infra: { ...base.infra, ...raw.infra },
+    session,
     liveness: raw.liveness ?? base.liveness,
     livenessIgnore,
     environment: { ...base.environment, ...raw.environment },
